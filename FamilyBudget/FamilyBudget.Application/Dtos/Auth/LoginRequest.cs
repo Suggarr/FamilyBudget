@@ -17,13 +17,5 @@ namespace FamilyBudget.Application.Dtos.Auth
 
         [Required]
         public string Password { get; set; } = string.Empty;
-
-        [Required]
-        [StringLength(AuthSession.MaxDeviceIdLength)]
-        public string DeviceId { get; set; } = string.Empty;
-
-        [Required]
-        [StringLength(AuthSession.MaxDeviceNameLength)]
-        public string DeviceName { get; set; } = string.Empty;
     }
 }

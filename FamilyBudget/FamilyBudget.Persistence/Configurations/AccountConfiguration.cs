@@ -24,9 +24,9 @@ public sealed class AccountConfiguration : IEntityTypeConfiguration<AccountEntit
             .HasForeignKey<LocalCredentialEntity>(credential => credential.AccountId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasMany(account => account.Sessions)
-            .WithOne(session => session.Account)
-            .HasForeignKey(session => session.AccountId)
+        builder.HasMany(account => account.RefreshTokens)
+            .WithOne(token => token.Account)
+            .HasForeignKey(token => token.AccountId)
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(account => account.ExternalLogins)

@@ -2,7 +2,6 @@ using AutoMapper;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
-using FamilyBudget.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace FamilyBudget.Persistence.Repositories;
@@ -18,9 +17,7 @@ public sealed class UserRepository : IUserRepository
         _mapper = mapper;
     }
 
-    public async Task<User?> GetByExternalLoginAsync(
-        ExternalLoginProvider provider,
-        string providerSubject)
+    public async Task<User?> GetByExternalLoginAsync(ExternalLoginProvider provider, string providerSubject, CancellationToken ct = default)
     {
         var userEntity = await _context.Users
             .AsNoTracking()
@@ -28,28 +25,28 @@ public sealed class UserRepository : IUserRepository
             .Where(user => user.Account.ExternalLogins.Any(login =>
                 login.Provider == provider &&
                 login.ProviderSubject == providerSubject))
-            .SingleOrDefaultAsync();
+            .SingleOrDefaultAsync(ct);
 
         return userEntity is null ? null : _mapper.Map<User>(userEntity);
     }
 
-    public async Task<List<User>> GetByFamilyIdAsync(Guid familyId)
+    public async Task<List<User>> GetByFamilyIdAsync(Guid familyId, CancellationToken ct = default)
     {
         var userEntities = await _context.Users
             .AsNoTracking()
             .Where(user => user.FamilyId == familyId)
-            .ToListAsync();
+            .ToListAsync(ct);
 
         return _mapper.Map<List<User>>(userEntities);
     }
 
-    public async Task<User?> GetByIdAsync(Guid id)
+    public async Task<User?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
         var entity = await _context.Users
             .AsNoTracking()
             .Where(user => user.Account.DisabledAtUtc == null)
             .Where(user => user.Id == id)
-            .SingleOrDefaultAsync();
+            .SingleOrDefaultAsync(ct);
 
         return entity is null ? null : _mapper.Map<User>(entity);
     }

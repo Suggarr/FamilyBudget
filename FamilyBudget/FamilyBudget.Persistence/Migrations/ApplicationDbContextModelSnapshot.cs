@@ -17,7 +17,7 @@ namespace FamilyBudget.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.13")
+                .HasAnnotation("ProductVersion", "8.0.34")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -42,50 +42,6 @@ namespace FamilyBudget.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Accounts", (string)null);
-                });
-
-            modelBuilder.Entity("FamilyBudget.Persistence.Entities.AuthSessionEntity", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DeviceId")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<string>("DeviceName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<DateTimeOffset>("ExpiresAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("LastSeenAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("RevocationReason")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
-
-                    b.Property<DateTimeOffset?>("RevokedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpiresAtUtc");
-
-                    b.HasIndex("AccountId", "DeviceId");
-
-                    b.ToTable("AuthSessions", (string)null);
                 });
 
             modelBuilder.Entity("FamilyBudget.Persistence.Entities.ExpenseEntity", b =>
@@ -417,6 +373,9 @@ namespace FamilyBudget.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -429,9 +388,6 @@ namespace FamilyBudget.Persistence.Migrations
                     b.Property<DateTimeOffset?>("RevokedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("SessionId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -442,11 +398,11 @@ namespace FamilyBudget.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId");
+
                     b.HasIndex("ExpiresAtUtc");
 
                     b.HasIndex("ReplacedByTokenId");
-
-                    b.HasIndex("SessionId");
 
                     b.HasIndex("TokenHash")
                         .IsUnique();
@@ -563,17 +519,6 @@ namespace FamilyBudget.Persistence.Migrations
                     b.HasIndex("FamilyId");
 
                     b.ToTable("Users");
-                });
-
-            modelBuilder.Entity("FamilyBudget.Persistence.Entities.AuthSessionEntity", b =>
-                {
-                    b.HasOne("FamilyBudget.Persistence.Entities.AccountEntity", "Account")
-                        .WithMany("Sessions")
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Account");
                 });
 
             modelBuilder.Entity("FamilyBudget.Persistence.Entities.ExpenseEntity", b =>
@@ -697,20 +642,20 @@ namespace FamilyBudget.Persistence.Migrations
 
             modelBuilder.Entity("FamilyBudget.Persistence.Entities.RefreshTokenEntity", b =>
                 {
+                    b.HasOne("FamilyBudget.Persistence.Entities.AccountEntity", "Account")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("FamilyBudget.Persistence.Entities.RefreshTokenEntity", "ReplacedByToken")
                         .WithMany()
                         .HasForeignKey("ReplacedByTokenId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("FamilyBudget.Persistence.Entities.AuthSessionEntity", "Session")
-                        .WithMany("RefreshTokens")
-                        .HasForeignKey("SessionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.Navigation("Account");
 
                     b.Navigation("ReplacedByToken");
-
-                    b.Navigation("Session");
                 });
 
             modelBuilder.Entity("FamilyBudget.Persistence.Entities.ReportSubscriptionEntity", b =>
@@ -785,14 +730,9 @@ namespace FamilyBudget.Persistence.Migrations
 
                     b.Navigation("LocalCredential");
 
-                    b.Navigation("Sessions");
+                    b.Navigation("RefreshTokens");
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("FamilyBudget.Persistence.Entities.AuthSessionEntity", b =>
-                {
-                    b.Navigation("RefreshTokens");
                 });
 
             modelBuilder.Entity("FamilyBudget.Persistence.Entities.FamilyEntity", b =>

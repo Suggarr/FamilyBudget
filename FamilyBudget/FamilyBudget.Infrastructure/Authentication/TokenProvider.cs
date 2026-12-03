@@ -3,12 +3,10 @@ using FamilyBudget.Core.Models.Auth;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Runtime.Intrinsics.Arm;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace FamilyBudget.Infrastructure.Authentication
 {
@@ -21,16 +19,11 @@ namespace FamilyBudget.Infrastructure.Authentication
             _options = options.Value;
         }
 
-        public TokenResult GenerateAccessToken(Guid accountId, Guid sessionId)
+        public TokenResult GenerateAccessToken(Guid accountId)
         {
             if (accountId == Guid.Empty)
             {
                 throw new ArgumentException("AccountId cannot be empty.", nameof(accountId));
-            }
-
-            if (sessionId == Guid.Empty)
-            {
-                throw new ArgumentException("SessionId cannot be empty.", nameof(sessionId));
             }
 
             var utcNow = DateTimeOffset.UtcNow;
@@ -39,7 +32,6 @@ namespace FamilyBudget.Infrastructure.Authentication
             var claims = new[]
             {
                 new Claim(JwtRegisteredClaimNames.Sub, accountId.ToString()),
-                new Claim("sid", sessionId.ToString()),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
             };
 
@@ -58,9 +50,33 @@ namespace FamilyBudget.Infrastructure.Authentication
                     SecurityAlgorithms.HmacSha256)
             };
 
-            var token = new JsonWebTokenHandler().CreateToken(descriptor);
+            var accessToken = new JsonWebTokenHandler().CreateToken(descriptor);
 
-            return new TokenResult(token, expiresAtUtc);
+            return new TokenResult(accessToken, expiresAtUtc);
+        }
+
+        public TokenResult GenerateRefreshToken()
+        {
+            var utcNow = DateTimeOffset.UtcNow;
+            var expiresAtUtc = utcNow.AddDays(_options.RefreshTokenLifetimeDays);
+
+            byte[] randomBytes = RandomNumberGenerator.GetBytes(32);
+            string encoded = Base64UrlEncoder.Encode(randomBytes);
+
+            var refreshToken = new TokenResult(encoded, expiresAtUtc);
+
+            return refreshToken;
+
+        }
+
+        public string HashRefreshToken(string token)
+        {
+            byte[] key = Encoding.UTF8.GetBytes(token);
+            byte[] hashBytes = SHA256.HashData(key);
+
+            string hashBytesHex = Convert.ToHexString(hashBytes);
+
+            return hashBytesHex;
         }
     }
 }

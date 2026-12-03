@@ -4,8 +4,10 @@ namespace FamilyBudget.Core.Models.Auth
 {
     public sealed class RefreshToken
     {
+        public const int MaxTokenHashLength = 128;
+
         public Guid Id { get; }
-        public Guid SessionId { get; }
+        public Guid AccountId { get; }
         public string TokenHash { get; }
         public DateTimeOffset CreatedAtUtc { get; }
         public DateTimeOffset ExpiresAtUtc { get; }
@@ -13,12 +15,12 @@ namespace FamilyBudget.Core.Models.Auth
         public DateTimeOffset? RevokedAtUtc { get; private set; }
         public Guid? ReplacedByTokenId { get; private set; }
 
-        private RefreshToken(Guid id, Guid sessionId, string tokenHash,
+        private RefreshToken(Guid id, Guid accountId, string tokenHash,
             DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc,
             DateTimeOffset? usedAtUtc, DateTimeOffset? revokedAtUtc, Guid? replacedByTokenId)
         {
             Id = id;
-            SessionId = sessionId;
+            AccountId = accountId;
             TokenHash = tokenHash;
             CreatedAtUtc = createdAtUtc;
             ExpiresAtUtc = expiresAtUtc;
@@ -32,26 +34,26 @@ namespace FamilyBudget.Core.Models.Auth
             return ExpiresAtUtc > utcNow && !UsedAtUtc.HasValue && !RevokedAtUtc.HasValue;
         }
 
-        public static Result<RefreshToken> Create(Guid id, Guid sessionId, string tokenHash,
+        public static Result<RefreshToken> Create(Guid id, Guid accountId, string tokenHash,
             DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
         {
-            var validationToken = ValidateToken(id, sessionId, tokenHash, createdAtUtc, expiresAtUtc);
+            var validationToken = ValidateToken(id, accountId, tokenHash, createdAtUtc, expiresAtUtc);
             if (validationToken.IsFailure)
             {
                 return Result.Failure<RefreshToken>(validationToken.Error);
             }
 
-            var refreshToken = new RefreshToken(id, sessionId, validationToken.Value,
+            var refreshToken = new RefreshToken(id, accountId, validationToken.Value,
                 createdAtUtc, expiresAtUtc, null, null, null);
 
-            return Result.Success<RefreshToken>(refreshToken);
+            return Result.Success(refreshToken);
         }
 
-        public static Result<RefreshToken> Restore(Guid id, Guid sessionId, string tokenHash,
+        public static Result<RefreshToken> Restore(Guid id, Guid accountId, string tokenHash,
             DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc,
             DateTimeOffset? usedAtUtc, DateTimeOffset? revokedAtUtc, Guid? replacedByTokenId)
         {
-            var validationToken = ValidateToken(id, sessionId, tokenHash, createdAtUtc, expiresAtUtc);
+            var validationToken = ValidateToken(id, accountId, tokenHash, createdAtUtc, expiresAtUtc);
             if (validationToken.IsFailure)
             {
                 return Result.Failure<RefreshToken>(validationToken.Error);
@@ -93,10 +95,10 @@ namespace FamilyBudget.Core.Models.Auth
                 return Result.Failure<RefreshToken>("UsedAtUtc cannot exist without ReplacedByTokenId.");
             }
 
-            var refreshToken = new RefreshToken(id, sessionId, validationToken.Value,
+            var refreshToken = new RefreshToken(id, accountId, validationToken.Value,
                 createdAtUtc, expiresAtUtc, usedAtUtc, revokedAtUtc, replacedByTokenId);
 
-            return Result.Success<RefreshToken>(refreshToken);
+            return Result.Success(refreshToken);
         }
 
         public Result MarkAsUsed(DateTimeOffset usedAtUtc, Guid replacedByTokenId)
@@ -164,7 +166,7 @@ namespace FamilyBudget.Core.Models.Auth
             return Result.Success();
         }
 
-        private static Result<string> ValidateToken(Guid id, Guid sessionId, string tokenHash,
+        private static Result<string> ValidateToken(Guid id, Guid accountId, string tokenHash,
             DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
         {
             var normalizedTokenHash = tokenHash?.Trim();
@@ -174,14 +176,19 @@ namespace FamilyBudget.Core.Models.Auth
                 return Result.Failure<string>("Id cannot be empty.");
             }
 
-            if (sessionId == Guid.Empty)
+            if (accountId == Guid.Empty)
             {
-                return Result.Failure<string>("SessionId cannot be empty.");
+                return Result.Failure<string>("AccountId cannot be empty.");
             }
 
             if (string.IsNullOrWhiteSpace(normalizedTokenHash))
             {
                 return Result.Failure<string>("TokenHash cannot be empty.");
+            }
+            
+            if (normalizedTokenHash.Length > MaxTokenHashLength)
+            {
+                return Result.Failure<string>($"TokenHash cannot exceed {MaxTokenHashLength} characters.");
             }
 
             if (createdAtUtc.Offset != TimeSpan.Zero ||

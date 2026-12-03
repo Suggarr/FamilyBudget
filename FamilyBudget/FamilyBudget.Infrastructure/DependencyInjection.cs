@@ -2,6 +2,7 @@ using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Infrastructure.AI;
 using FamilyBudget.Infrastructure.Authentication;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OllamaSharp;
 
@@ -9,11 +10,11 @@ namespace FamilyBudget.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IChatClient>(_ =>
         {
-            var baseUrl = Environment.GetEnvironmentVariable("OLLAMA_BASE_URL")
+            var baseUrl = configuration["Ollama:BaseUrl"]
                 ?? "http://localhost:11434/";
 
             var client = new HttpClient
@@ -22,11 +23,11 @@ public static class DependencyInjection
                 Timeout = TimeSpan.FromMinutes(5)
             };
 
-            var model = Environment.GetEnvironmentVariable("OLLAMA_MODEL");
+            var model = configuration["Ollama:Model"];
             if (string.IsNullOrWhiteSpace(model))
             {
                 throw new InvalidOperationException(
-                    "OLLAMA_MODEL environment variable is required.");
+                    "Required configuration \"Ollama:Model\" is missing or empty.");
             }
 
             return new OllamaApiClient(client, model, null);

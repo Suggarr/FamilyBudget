@@ -1,3 +1,4 @@
+using FamilyBudget.Core.Models.Auth;
 using FamilyBudget.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -6,8 +7,6 @@ namespace FamilyBudget.Persistence.Configurations;
 
 public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshTokenEntity>
 {
-    private const int MaxTokenHashLength = 128;
-
     public void Configure(EntityTypeBuilder<RefreshTokenEntity> builder)
     {
         builder.ToTable("RefreshTokens");
@@ -15,7 +14,7 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
 
         builder.Property(token => token.TokenHash)
             .IsRequired()
-            .HasMaxLength(MaxTokenHashLength);
+            .HasMaxLength(RefreshToken.MaxTokenHashLength);
 
         builder.HasIndex(token => token.TokenHash)
             .IsUnique();
@@ -26,7 +25,7 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
         builder.Property(token => token.ExpiresAtUtc)
             .IsRequired();
 
-        builder.HasIndex(token => token.SessionId);
+        builder.HasIndex(token => token.AccountId);
         builder.HasIndex(token => token.ExpiresAtUtc);
 
         builder.HasOne(token => token.ReplacedByToken)

@@ -20,7 +20,6 @@ namespace FamilyBudget.Persistence
         public DbSet<ReportSubscriptionEntity> ReportSubscriptions { get; set; }
         public DbSet<AccountEntity> Accounts { get; set; }
         public DbSet<LocalCredentialEntity> LocalCredentials { get; set; }
-        public DbSet<AuthSessionEntity> AuthSessions { get; set; }
         public DbSet<RefreshTokenEntity> RefreshTokens { get; set; }
         public DbSet<ExternalLoginEntity> ExternalLogins { get; set; }
 

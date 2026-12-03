@@ -1,13 +1,10 @@
 using FamilyBudget.Application;
 using FamilyBudget.Infrastructure;
-using FamilyBudget.Infrastructure.Configuration;
 using FamilyBudget.Persistence;
 using FamilyBudget.Presentation.Telegram;
-using FamilyBudget.Infrastructure.Authentication;
-using System.Text;
 using FamilyBudget.API.Authentication;
+using Microsoft.OpenApi.Models;
 
-EnvironmentFileLoader.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,23 +12,42 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 
-var connectionString = builder.Configuration.GetConnectionString("FamilyBudgetDbContext");
-if (string.IsNullOrWhiteSpace(connectionString))
-    throw new InvalidOperationException("ConnectionStrings__FamilyBudgetDbContext is not configured.");
+var configuration = builder.Configuration;
+var services = builder.Services;
 
-var telegramToken = Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN");
-if (string.IsNullOrWhiteSpace(telegramToken))
-    throw new InvalidOperationException("TELEGRAM_BOT_TOKEN is not configured.");
+builder.Services.AddApplication()
+    .AddInfrastructure(configuration)
+    .AddPersistence(configuration)
+    .AddTelegramBot(configuration);
 
-builder.Services.AddApplication();
-builder.Services.AddInfrastructure();
-builder.Services.AddPersistence(connectionString);
-builder.Services.AddTelegramBot(telegramToken);
-
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-builder.Services.AddJwtAuthentication(builder.Configuration);
+services.AddControllers();
+services.AddEndpointsApiExplorer();
+services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {   
+        Name = "Authorization",
+        Type = SecuritySchemeType.ApiKey,
+        Scheme = "Bearer",
+        In = ParameterLocation.Header,
+        Description = "Введите токен JWT в формате: Bearer {токен}",
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+services.AddJwtAuthentication(builder.Configuration);
 
 var app = builder.Build();
 

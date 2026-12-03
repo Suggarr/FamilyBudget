@@ -12,19 +12,21 @@ public sealed class AuthService : IAuthService
     private readonly IAccountRepository _accounts;
     private readonly IAccountRegistrationWriter _writer;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly ITokenProvider _tokenProvider;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
 
-    public AuthService(
-        IAccountRepository accounts,
-        IAccountRegistrationWriter writer,
-        IPasswordHasher passwordHasher)
+    public AuthService(IAccountRepository accounts, IAccountRegistrationWriter writer,
+        IPasswordHasher passwordHasher, ITokenProvider tokenProvider, IRefreshTokenRepository refreshTokenRepository)
     {
         _accounts = accounts;
         _writer = writer;
         _passwordHasher = passwordHasher;
+        _tokenProvider = tokenProvider;
+        _refreshTokenRepository = refreshTokenRepository;
     }
 
     public async Task<Guid> RegisterAsync(
-        RegisterLocalRequest request,
+        RegisterRequest request,
         CancellationToken cancellationToken = default)
     {
         var normalizedEmail = LocalCredential.NormalizeEmail(request.Email);
@@ -85,5 +87,101 @@ public sealed class AuthService : IAuthService
         }
 
         return _passwordHasher.Verify(account, credential.PasswordHash, loginRequest.Password) ? account : null;
+    }
+
+    public async Task<TokenResponse?> LoginAsync(LoginRequest loginRequest, CancellationToken ct = default)
+    {
+        var account = await ValidateCredential(loginRequest, ct);
+
+        if (account is null)
+        {
+            return null;
+        }
+
+        var newAccessToken = _tokenProvider.GenerateAccessToken(account.Id);
+        var newRefreshToken = _tokenProvider.GenerateRefreshToken();
+
+        var refreshTokenHash = _tokenProvider.HashRefreshToken(newRefreshToken.Token);
+
+        var refreshToken = RefreshToken.Create(Guid.NewGuid(), account.Id, refreshTokenHash, DateTimeOffset.UtcNow, newRefreshToken.ExpiresAtUtc);
+        if (refreshToken.IsFailure)
+        {
+            throw new ArgumentException(refreshToken.Error);
+        }
+        
+        var refreshTokenResult = refreshToken.Value;
+
+        await _refreshTokenRepository.AddAsync(refreshTokenResult, ct);
+
+        return new TokenResponse(newAccessToken.Token,newRefreshToken.Token);
+    }
+
+    public async Task<TokenResponse?> RefreshTokensAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var refreshTokenHash = _tokenProvider.HashRefreshToken(refreshToken);
+        
+        var currentRefreshToken = await _refreshTokenRepository.GetByTokenHashAsync(refreshTokenHash, ct);
+        if (currentRefreshToken is null || !currentRefreshToken.IsActive(DateTimeOffset.UtcNow))
+        {
+            return null;
+        }
+        
+        var account = await _accounts.GetByIdAsync(currentRefreshToken.AccountId, ct);
+
+        if (account is null || !account.IsActive)
+        {
+            return null;
+        }
+
+        var newAccessToken = _tokenProvider.GenerateAccessToken(account.Id);
+        var newRefreshToken = _tokenProvider.GenerateRefreshToken();
+        
+        var newRefreshTokenHash = _tokenProvider.HashRefreshToken(newRefreshToken.Token);
+
+        var replacementResult = RefreshToken.Create(
+            Guid.NewGuid(), 
+            currentRefreshToken.AccountId,
+            newRefreshTokenHash,
+            DateTimeOffset.UtcNow,
+            newRefreshToken.ExpiresAtUtc);
+        
+        if (replacementResult.IsFailure)
+        {
+            throw new ArgumentException(replacementResult.Error);
+        }
+        var replacementToken = replacementResult.Value;
+
+        var markingAsUsed = currentRefreshToken.MarkAsUsed(DateTimeOffset.UtcNow, replacementToken.Id);
+        if (markingAsUsed.IsFailure)
+        {
+            return null;
+        }
+        
+        var rotation = await _refreshTokenRepository.RotateRefreshTokenAsync(currentRefreshToken, replacementToken, ct);
+        if (rotation is false)
+        {
+            return null;
+        }
+        
+        return new TokenResponse(newAccessToken.Token,newRefreshToken.Token);
+    }
+
+    public async Task LogOutAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var refreshTokenHash = _tokenProvider.HashRefreshToken(refreshToken);
+        var currentRefreshToken = await _refreshTokenRepository.GetByTokenHashAsync(refreshTokenHash, ct);
+        if (currentRefreshToken is null || !currentRefreshToken.IsActive(DateTimeOffset.UtcNow))
+        {
+            return;
+        }
+        
+        var revokedToken = currentRefreshToken.Revoke(DateTimeOffset.UtcNow);
+
+        if (revokedToken.IsFailure)
+        {
+            return;
+        }
+        
+        await _refreshTokenRepository.UpdateAsync(currentRefreshToken, ct);
     }
 }

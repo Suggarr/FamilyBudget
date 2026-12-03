@@ -4,7 +4,7 @@ using FamilyBudget.Core.Models.Auth;
 
 namespace FamilyBudget.Application.Dtos.Auth
 {
-    public sealed class RegisterLocalRequest
+    public sealed class RegisterRequest
     {
         [Required]
         [StringLength(User.MAX_NAME_LENGTH)]

@@ -9,6 +9,6 @@ public sealed class AccountEntity
 
     public LocalCredentialEntity? LocalCredential { get; set; }
     public UserEntity? User { get; set; }
-    public ICollection<AuthSessionEntity> Sessions { get; set; } = [];
+    public ICollection<RefreshTokenEntity> RefreshTokens { get; set; } = [];
     public ICollection<ExternalLoginEntity> ExternalLogins { get; set; } = [];
 }
