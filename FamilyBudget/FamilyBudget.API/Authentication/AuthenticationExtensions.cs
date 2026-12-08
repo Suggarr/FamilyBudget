@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.OpenApi.Models;
 
 namespace FamilyBudget.API.Authentication
 {
@@ -25,12 +27,12 @@ namespace FamilyBudget.API.Authentication
                 .AddJwtBearer();
 
             services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-                .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
+                .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
                 {
                     var jwt = jwtOptions.Value;
-                    bearer.MapInboundClaims = false;
+                    options.MapInboundClaims = false;
 
-                    bearer.TokenValidationParameters = new TokenValidationParameters
+                    options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
                         ValidIssuer = jwt.Issuer,
@@ -46,8 +48,40 @@ namespace FamilyBudget.API.Authentication
 
                         ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 }
                     };
-                });
 
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnMessageReceived = context =>
+                        {
+                            var request = context.Request;
+
+                            var allowAnonymous = context.HttpContext.GetEndpoint()
+                                ?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+                            
+                            if (HttpMethods.IsGet(request.Method) &&
+                                !request.Headers.ContainsKey("Authorization") &&
+                                !allowAnonymous)
+                            {
+                                context.Token = context.Request.Cookies[CookieService.AccessTokenCookieName];
+                            }
+                            
+                            return Task.CompletedTask;
+                        }
+                    };
+                });
+            
+            services.AddAntiforgery(options =>
+            {
+                options.FormFieldName = "AntiForgeryToken";
+                options.HeaderName = "X-CSRF-TOKEN";
+                options.SuppressXFrameOptionsHeader = false;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.HttpOnly = true;
+            });
+            
+            services.AddSingleton<CookieService>();
+            
             return services;
         }
     }

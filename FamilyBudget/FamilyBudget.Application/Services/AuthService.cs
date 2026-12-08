@@ -9,17 +9,17 @@ namespace FamilyBudget.Application.Services;
 
 public sealed class AuthService : IAuthService
 {
-    private readonly IAccountRepository _accounts;
-    private readonly IAccountRegistrationWriter _writer;
+    private readonly IAccountRepository _accountRepository;
+    private readonly IAccountRegistrationWriter _accountRegistrationWriter;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenProvider _tokenProvider;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
 
-    public AuthService(IAccountRepository accounts, IAccountRegistrationWriter writer,
+    public AuthService(IAccountRepository accountRepository, IAccountRegistrationWriter accountRegistrationWriter,
         IPasswordHasher passwordHasher, ITokenProvider tokenProvider, IRefreshTokenRepository refreshTokenRepository)
     {
-        _accounts = accounts;
-        _writer = writer;
+        _accountRepository = accountRepository;
+        _accountRegistrationWriter = accountRegistrationWriter;
         _passwordHasher = passwordHasher;
         _tokenProvider = tokenProvider;
         _refreshTokenRepository = refreshTokenRepository;
@@ -30,7 +30,7 @@ public sealed class AuthService : IAuthService
         CancellationToken cancellationToken = default)
     {
         var normalizedEmail = LocalCredential.NormalizeEmail(request.Email);
-        if (await _accounts.GetCredentialByNormalizedEmailAsync(
+        if (await _accountRepository.GetCredentialByNormalizedEmailAsync(
                 normalizedEmail, cancellationToken) is not null)
         {
             throw new EmailAlreadyRegisteredException();
@@ -59,7 +59,7 @@ public sealed class AuthService : IAuthService
             throw new ArgumentException(credentialResult.Error, nameof(request));
         }
 
-        await _writer.CreateAsync(
+        await _accountRegistrationWriter.CreateAsync(
             accountResult.Value,
             credentialResult.Value,
             userResult.Value,
@@ -72,14 +72,14 @@ public sealed class AuthService : IAuthService
     {
         var normalizedEmail = LocalCredential.NormalizeEmail(loginRequest.Email);
 
-        var credential = await _accounts.GetCredentialByNormalizedEmailAsync(normalizedEmail, cancellationToken);
+        var credential = await _accountRepository.GetCredentialByNormalizedEmailAsync(normalizedEmail, cancellationToken);
 
         if (credential is null)
         {
             return null;
         }
 
-        var account = await _accounts.GetByIdAsync(credential.AccountId, cancellationToken);
+        var account = await _accountRepository.GetByIdAsync(credential.AccountId, cancellationToken);
 
         if (account is null || !account.IsActive)
         {
@@ -89,7 +89,7 @@ public sealed class AuthService : IAuthService
         return _passwordHasher.Verify(account, credential.PasswordHash, loginRequest.Password) ? account : null;
     }
 
-    public async Task<TokenResponse?> LoginAsync(LoginRequest loginRequest, CancellationToken ct = default)
+    public async Task<IssuedTokens?> LoginAsync(LoginRequest loginRequest, CancellationToken ct = default)
     {
         var account = await ValidateCredential(loginRequest, ct);
 
@@ -113,10 +113,10 @@ public sealed class AuthService : IAuthService
 
         await _refreshTokenRepository.AddAsync(refreshTokenResult, ct);
 
-        return new TokenResponse(newAccessToken.Token,newRefreshToken.Token);
+        return new IssuedTokens(newAccessToken,newRefreshToken);
     }
 
-    public async Task<TokenResponse?> RefreshTokensAsync(string refreshToken, CancellationToken ct = default)
+    public async Task<IssuedTokens?> RefreshTokensAsync(string refreshToken, CancellationToken ct = default)
     {
         var refreshTokenHash = _tokenProvider.HashRefreshToken(refreshToken);
         
@@ -126,7 +126,7 @@ public sealed class AuthService : IAuthService
             return null;
         }
         
-        var account = await _accounts.GetByIdAsync(currentRefreshToken.AccountId, ct);
+        var account = await _accountRepository.GetByIdAsync(currentRefreshToken.AccountId, ct);
 
         if (account is null || !account.IsActive)
         {
@@ -163,7 +163,7 @@ public sealed class AuthService : IAuthService
             return null;
         }
         
-        return new TokenResponse(newAccessToken.Token,newRefreshToken.Token);
+        return new IssuedTokens(newAccessToken,newRefreshToken);
     }
 
     public async Task LogOutAsync(string refreshToken, CancellationToken ct = default)

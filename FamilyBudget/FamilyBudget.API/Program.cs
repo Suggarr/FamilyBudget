@@ -3,6 +3,7 @@ using FamilyBudget.Infrastructure;
 using FamilyBudget.Persistence;
 using FamilyBudget.Presentation.Telegram;
 using FamilyBudget.API.Authentication;
+using Microsoft.AspNetCore.CookiePolicy;
 using Microsoft.OpenApi.Models;
 
 
@@ -15,12 +16,13 @@ builder.Logging.AddDebug();
 var configuration = builder.Configuration;
 var services = builder.Services;
 
-builder.Services.AddApplication()
+services.AddApplication()
     .AddInfrastructure(configuration)
     .AddPersistence(configuration)
+    .AddJwtAuthentication(builder.Configuration)
     .AddTelegramBot(configuration);
 
-services.AddControllers();
+services.AddControllersWithViews();
 services.AddEndpointsApiExplorer();
 services.AddSwaggerGen(options =>
 {
@@ -47,7 +49,6 @@ services.AddSwaggerGen(options =>
         }
     });
 });
-services.AddJwtAuthentication(builder.Configuration);
 
 var app = builder.Build();
 
@@ -60,6 +61,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCookiePolicy(new CookiePolicyOptions
+{
+    HttpOnly = HttpOnlyPolicy.Always,
+    MinimumSameSitePolicy = SameSiteMode.Lax,
+    Secure = CookieSecurePolicy.Always
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
