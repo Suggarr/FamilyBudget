@@ -3,6 +3,7 @@ using FamilyBudget.Presentation.Telegram.Handlers;
 using FamilyBudget.Presentation.Telegram.Receipts;
 using FamilyBudget.Presentation.Telegram.Reports;
 using FamilyBudget.Presentation.Telegram.State;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Telegram.Bot;
 
@@ -12,8 +13,14 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddTelegramBot(
         this IServiceCollection services,
-        string telegramToken)
+        IConfiguration configuration)
     {
+        var telegramToken = configuration["Telegram:BotToken"];
+        if (string.IsNullOrWhiteSpace(telegramToken))
+        {
+            throw new InvalidOperationException(
+                "Required configuration \"Telegram:BotToken\" is missing or empty.");
+        }
         var httpClient = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(60)

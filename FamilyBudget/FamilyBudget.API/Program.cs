@@ -1,10 +1,11 @@
 using FamilyBudget.Application;
 using FamilyBudget.Infrastructure;
-using FamilyBudget.Infrastructure.Configuration;
 using FamilyBudget.Persistence;
 using FamilyBudget.Presentation.Telegram;
+using FamilyBudget.API.Authentication;
+using Microsoft.AspNetCore.CookiePolicy;
+using Microsoft.OpenApi.Models;
 
-EnvironmentFileLoader.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,22 +13,42 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 
-var connectionString = builder.Configuration.GetConnectionString("FamilyBudgetDbContext");
-if (string.IsNullOrWhiteSpace(connectionString))
-    throw new InvalidOperationException("ConnectionStrings__FamilyBudgetDbContext is not configured.");
+var configuration = builder.Configuration;
+var services = builder.Services;
 
-var telegramToken = Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN");
-if (string.IsNullOrWhiteSpace(telegramToken))
-    throw new InvalidOperationException("TELEGRAM_BOT_TOKEN is not configured.");
+services.AddApplication()
+    .AddInfrastructure(configuration)
+    .AddPersistence(configuration)
+    .AddJwtAuthentication(builder.Configuration)
+    .AddTelegramBot(configuration);
 
-builder.Services.AddApplication();
-builder.Services.AddInfrastructure();
-builder.Services.AddPersistence(connectionString);
-builder.Services.AddTelegramBot(telegramToken);
-
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+services.AddControllersWithViews();
+services.AddEndpointsApiExplorer();
+services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {   
+        Name = "Authorization",
+        Type = SecuritySchemeType.ApiKey,
+        Scheme = "Bearer",
+        In = ParameterLocation.Header,
+        Description = "Введите токен JWT в формате: Bearer {токен}",
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 var app = builder.Build();
 
@@ -35,9 +56,18 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.MapGet("/api/auth/check", () => Results.NoContent())
+    .RequireAuthorization();
 }
 
 app.UseHttpsRedirection();
+app.UseCookiePolicy(new CookiePolicyOptions
+{
+    HttpOnly = HttpOnlyPolicy.Always,
+    MinimumSameSitePolicy = SameSiteMode.Lax,
+    Secure = CookieSecurePolicy.Always
+});
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 

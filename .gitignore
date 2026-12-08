@@ -366,3 +366,5 @@ FodyWeavers.xsd
 !.env.example
 
 **/.idea/
+
+FamilyBudget/FamilyBudget.API/appsettings.Development.json
