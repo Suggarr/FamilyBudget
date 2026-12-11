@@ -3,8 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.OpenApi.Models;
+
 
 namespace FamilyBudget.API.Authentication
 {
@@ -55,14 +54,10 @@ namespace FamilyBudget.API.Authentication
                         {
                             var request = context.Request;
 
-                            var allowAnonymous = context.HttpContext.GetEndpoint()
-                                ?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
-                            
-                            if (HttpMethods.IsGet(request.Method) &&
-                                !request.Headers.ContainsKey("Authorization") &&
-                                !allowAnonymous)
+                            if (!request.Headers.ContainsKey("Authorization") &&
+                                request.Cookies.TryGetValue(CookieService.AccessTokenCookieName, out var accessToken))
                             {
-                                context.Token = context.Request.Cookies[CookieService.AccessTokenCookieName];
+                                context.Token = accessToken;
                             }
                             
                             return Task.CompletedTask;
