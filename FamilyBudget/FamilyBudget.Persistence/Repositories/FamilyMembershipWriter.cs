@@ -61,11 +61,10 @@ public sealed class FamilyMembershipWriter : IFamilyMembershipWriter
         }
     }
 
-    public async Task JoinByInviteAsync(
-        FamilyInvite invite,
+    public async Task JoinByInviteAsync(FamilyInvite invite,
         User user,
         Account? newAccount,
-        ExternalLogin externalLogin)
+        ExternalLogin? externalLogin)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();
         try
@@ -82,6 +81,12 @@ public sealed class FamilyMembershipWriter : IFamilyMembershipWriter
 
             if (newAccount is not null)
             {
+                if (externalLogin is null)
+                {
+                    throw new InvalidOperationException(
+                        "An external login is required when creating an account.");
+                }
+                
                 await AddNewAccountAsync(newAccount, user, externalLogin);
             }
             else
@@ -100,7 +105,10 @@ public sealed class FamilyMembershipWriter : IFamilyMembershipWriter
                         "User no longer exists or belongs to another family.");
                 }
 
-                await UpdateExternalLoginAsync(externalLogin);
+                if (externalLogin is not null)
+                {
+                    await UpdateExternalLoginAsync(externalLogin);
+                }
             }
 
             await _context.SaveChangesAsync();
@@ -117,9 +125,9 @@ public sealed class FamilyMembershipWriter : IFamilyMembershipWriter
     private async Task AddNewAccountAsync(
         Account account,
         User user,
-        ExternalLogin externalLogin)
+        ExternalLogin? externalLogin)
     {
-        if (account.Id != user.Id || account.Id != externalLogin.AccountId)
+        if (account.Id != user.Id || account.Id != externalLogin?.AccountId)
         {
             throw new InvalidOperationException(
                 "Account, user and external login identifiers must match.");
@@ -138,7 +146,7 @@ public sealed class FamilyMembershipWriter : IFamilyMembershipWriter
         await _context.Accounts.AddAsync(accountEntity);
     }
 
-    private async Task UpdateExternalLoginAsync(ExternalLogin externalLogin)
+    private async Task UpdateExternalLoginAsync(ExternalLogin? externalLogin)
     {
         var updatedLogins = await _context.ExternalLogins
             .Where(entity => entity.Id == externalLogin.Id &&

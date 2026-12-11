@@ -15,5 +15,5 @@ public interface IFamilyMembershipWriter
         FamilyInvite invite,
         User user,
         Account? newAccount,
-        ExternalLogin externalLogin);
+        ExternalLogin? externalLogin);
 }

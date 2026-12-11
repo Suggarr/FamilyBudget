@@ -1,4 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
+using CSharpFunctionalExtensions;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Dtos.Family;
 using FamilyBudget.Core.Enums;
@@ -167,4 +168,43 @@ public sealed class FamilyInviteService : IFamilyInviteService
 
         return telegramId.ToString(CultureInfo.InvariantCulture);
     }
+
+    public async Task<Result> JoinFamilyByAccountAsync(string code, Guid accountId,
+        CancellationToken ct = default)
+    {
+        var invite = await _familyInviteRepository.GetByCodeAsync(code);
+        if (invite is null || invite.IsExpired)
+        {
+            return Result.Failure("There's no active invite.");
+        }
+        
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
+        if (user is null || user.FamilyId is not null)
+        {
+            return Result.Failure("Invite error");
+        }
+        
+        var joinFamily = user.JoinFamily(invite.FamilyId, user.Name);
+        if (joinFamily.IsFailure)
+        {
+            return Result.Failure(joinFamily.Error);
+        }
+
+        try
+        {
+            await _membershipWriter.JoinByInviteAsync(invite, user, null, null);
+
+            return Result.Success();
+        }
+        catch (InvalidOperationException ex)
+            when (ex.Message == "Invite has already been used or expired.")
+        {
+            return Result.Failure("The invitation has already been used or has expired.");
+        }
+        catch (InvalidOperationException ex)
+            when (ex.Message == "User no longer exists or belongs to another family.")
+        {
+            return Result.Failure("The user is no longer eligible to join this family.");
+        }
+    } 
 }
