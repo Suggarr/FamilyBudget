@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using FamilyBudget.API.Filters;
 
 
 namespace FamilyBudget.API.Authentication
@@ -54,12 +55,15 @@ namespace FamilyBudget.API.Authentication
                         {
                             var request = context.Request;
 
-                            if (!request.Headers.ContainsKey("Authorization") &&
-                                request.Cookies.TryGetValue(CookieService.AccessTokenCookieName, out var accessToken))
+                            if (!request.Cookies.TryGetValue(CookieService.AccessTokenCookieName,
+                                    out var accessToken) ||  
+                                string.IsNullOrWhiteSpace(accessToken))
                             {
-                                context.Token = accessToken;
+                                context.NoResult();
+                                return Task.CompletedTask;
                             }
-                            
+
+                            context.Token = accessToken;
                             return Task.CompletedTask;
                         }
                     };
@@ -76,6 +80,7 @@ namespace FamilyBudget.API.Authentication
             });
             
             services.AddSingleton<CookieService>();
+            services.AddScoped<CsrfFilter>();
             
             return services;
         }
