@@ -3,8 +3,8 @@ using FamilyBudget.Infrastructure;
 using FamilyBudget.Persistence;
 using FamilyBudget.Presentation.Telegram;
 using FamilyBudget.API.Authentication;
+using FamilyBudget.API.Filters;
 using Microsoft.AspNetCore.CookiePolicy;
-using Microsoft.OpenApi.Models;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,33 +22,13 @@ services.AddApplication()
     .AddJwtAuthentication(builder.Configuration)
     .AddTelegramBot(configuration);
 
-services.AddControllersWithViews();
-services.AddEndpointsApiExplorer();
-services.AddSwaggerGen(options =>
+
+services.AddControllers(options =>
 {
-    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {   
-        Name = "Authorization",
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer",
-        In = ParameterLocation.Header,
-        Description = "Введите токен JWT в формате: Bearer {токен}",
-    });
-    options.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            Array.Empty<string>()
-        }
-    });
+    options.Filters.AddService<CsrfFilter>();
 });
+services.AddEndpointsApiExplorer();
+services.AddSwaggerGen();
 
 var app = builder.Build();
 
@@ -56,8 +36,7 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-    app.MapGet("/api/auth/check", () => Results.NoContent())
-    .RequireAuthorization();
+    app.MapGet("/api/auth/check", () => Results.NoContent()).RequireAuthorization();
 }
 
 app.UseHttpsRedirection();

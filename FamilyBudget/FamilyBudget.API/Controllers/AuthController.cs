@@ -51,16 +51,9 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest loginRequest,
-        [FromServices] IAntiforgery antiforgery,
         CancellationToken ct = default
     )
     {
-        var isCsrfTokenValid = await IsCsrfTokenValidAsync(antiforgery);
-        if (!isCsrfTokenValid)
-        {
-            return BadRequest("Invalid Csrf token");
-        }
-        
         var tokens = await _authService.LoginAsync(loginRequest, ct);
         if (tokens is null)
         {
@@ -75,16 +68,9 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(
-        [FromServices] IAntiforgery antiforgery,
         CancellationToken ct = default
     )
     {
-        var isCsrfTokenValid = await IsCsrfTokenValidAsync(antiforgery);
-        if (!isCsrfTokenValid)
-        {
-            return BadRequest("Invalid Csrf token");
-        }
-
         if (!Request.Cookies.TryGetValue(CookieService.RefreshTokenCookieName,
                 out var refreshToken) ||
             string.IsNullOrWhiteSpace(refreshToken))
@@ -105,16 +91,9 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [HttpPost("logout")]
     public async Task<IActionResult> LogOut(
-        [FromServices] IAntiforgery antiforgery,
         CancellationToken ct = default
     )
     {
-        var isCsrfTokenValid = await IsCsrfTokenValidAsync(antiforgery);
-        if (!isCsrfTokenValid)
-        {
-            return BadRequest("Invalid Csrf token");
-        }
-
         if (Request.Cookies.TryGetValue(CookieService.RefreshTokenCookieName,
                 out var refreshToken) &&
             !string.IsNullOrWhiteSpace(refreshToken))
@@ -124,20 +103,5 @@ public class AuthController : ControllerBase
         
         _cookieService.DeleteCookies(Response);
         return NoContent();
-    }
-
-    private async Task<bool> IsCsrfTokenValidAsync(
-        IAntiforgery antiforgery
-    )
-    {
-        try
-        {
-            await antiforgery.ValidateRequestAsync(HttpContext);
-            return true;
-        }
-        catch (AntiforgeryValidationException)
-        {
-            return false;
-        }
     }
 }
