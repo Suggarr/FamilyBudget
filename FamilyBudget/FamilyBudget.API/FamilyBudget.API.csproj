@@ -26,4 +26,8 @@
     <ProjectReference Include="..\FamilyBudget.Presentation.Telegram\FamilyBudget.Presentation.Telegram.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Filters\" />
+  </ItemGroup>
+
 </Project>
