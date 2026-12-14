@@ -32,7 +32,17 @@ public class FamiliesController : Controller
             .JoinFamilyByAccountAsync(familyInviteDto.Code, accountIdResult, ct);
         if (join.IsFailure)
         {
-            return BadRequest(join.Error);
+            return join.Error switch
+            {
+                JoinByInviteError.InviteDoesNotExist => NotFound("Invite not found."),
+                JoinByInviteError.InviteExpired => StatusCode(410, "Invite has expired."),
+                JoinByInviteError.UserInFamily => Conflict("User already belongs to another family."),
+                JoinByInviteError.UserNotFound => NotFound("User not found."),
+                JoinByInviteError.InviteUnavailable => StatusCode(410, "Invite is no longer available."),
+                JoinByInviteError.MembershipConflict => Conflict("Family membership has been changed."),
+                JoinByInviteError.JoinFailed => BadRequest("Join failed."),
+                _ => StatusCode(500)
+            };
         }
         
         return NoContent();

@@ -169,42 +169,52 @@ public sealed class FamilyInviteService : IFamilyInviteService
         return telegramId.ToString(CultureInfo.InvariantCulture);
     }
 
-    public async Task<Result> JoinFamilyByAccountAsync(string code, Guid accountId,
+    public async Task<UnitResult<JoinByInviteError>> JoinFamilyByAccountAsync(string code, Guid accountId,
         CancellationToken ct = default)
     {
         var invite = await _familyInviteRepository.GetByCodeAsync(code);
-        if (invite is null || invite.IsExpired)
+        if (invite is null)
         {
-            return Result.Failure("There's no active invite.");
+            return UnitResult.Failure(JoinByInviteError.InviteDoesNotExist);
+        }
+        
+        if (invite.IsExpired)
+        {
+            return UnitResult.Failure(JoinByInviteError.InviteExpired);
         }
         
         var user = await _userRepository.GetByIdAsync(accountId, ct);
-        if (user is null || user.FamilyId is not null)
+        if (user is null)
         {
-            return Result.Failure("Invite error");
+            return UnitResult.Failure(JoinByInviteError.UserNotFound);
+        }
+        
+        if (user.FamilyId is not null)
+        {
+            return UnitResult.Failure(JoinByInviteError.UserInFamily);
         }
         
         var joinFamily = user.JoinFamily(invite.FamilyId, user.Name);
         if (joinFamily.IsFailure)
         {
-            return Result.Failure(joinFamily.Error);
+            return UnitResult.Failure(JoinByInviteError.JoinFailed);
         }
 
         try
         {
             await _membershipWriter.JoinByInviteAsync(invite, user, null, null);
 
-            return Result.Success();
+            return UnitResult.Success<JoinByInviteError>();
         }
         catch (InvalidOperationException ex)
             when (ex.Message == "Invite has already been used or expired.")
         {
-            return Result.Failure("The invitation has already been used or has expired.");
+            return UnitResult.Failure(JoinByInviteError.InviteUnavailable);
         }
         catch (InvalidOperationException ex)
             when (ex.Message == "User no longer exists or belongs to another family.")
         {
-            return Result.Failure("The user is no longer eligible to join this family.");
+            return UnitResult.Failure(JoinByInviteError.MembershipConflict);
         }
     }
 

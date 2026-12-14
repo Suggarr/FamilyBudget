@@ -14,7 +14,7 @@ namespace FamilyBudget.Application.Interfaces
             string userName,
             string? telegramUsername);
 
-        Task<Result> JoinFamilyByAccountAsync(string code, Guid accountId,
+        Task<UnitResult<JoinByInviteError>> JoinFamilyByAccountAsync(string code, Guid accountId,
             CancellationToken ct = default);
 
         Task<Result<string, CreateInviteError>> CreateInviteByAccountAsync(Guid accountId,
