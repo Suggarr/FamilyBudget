@@ -1,5 +1,6 @@
 ﻿using CSharpFunctionalExtensions;
 using FamilyBudget.Core.Dtos.Family;
+using FamilyBudget.Core.Enums;
 
 namespace FamilyBudget.Application.Interfaces
 {
@@ -14,6 +15,9 @@ namespace FamilyBudget.Application.Interfaces
             string? telegramUsername);
 
         Task<Result> JoinFamilyByAccountAsync(string code, Guid accountId,
+            CancellationToken ct = default);
+
+        Task<Result<string, CreateInviteError>> CreateInviteByAccountAsync(Guid accountId,
             CancellationToken ct = default);
     }
 }

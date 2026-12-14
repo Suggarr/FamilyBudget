@@ -206,5 +206,21 @@ public sealed class FamilyInviteService : IFamilyInviteService
         {
             return Result.Failure("The user is no longer eligible to join this family.");
         }
-    } 
+    }
+
+    public async Task<Result<string, CreateInviteError>> CreateInviteByAccountAsync(Guid accountId,
+        CancellationToken ct = default)
+    {
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
+        if (user is null)
+        {
+            return Result.Failure<string, CreateInviteError>(CreateInviteError.UserNotFound);
+        }
+        if (user.FamilyId is null)
+        {
+            return Result.Failure<string,  CreateInviteError>(CreateInviteError.UserNotInFamily);
+        }
+
+        return await CreateInvite(user.FamilyId.Value);
+    }
 }

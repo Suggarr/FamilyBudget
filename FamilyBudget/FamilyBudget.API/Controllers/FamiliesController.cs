@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Dtos.Family;
+using FamilyBudget.Core.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -28,12 +29,40 @@ public class FamiliesController : Controller
         }
         
         var join = await _familyInviteService
-            .JoinFamilyByAccountAsync(familyInviteDto.Сode, accountIdResult, ct);
+            .JoinFamilyByAccountAsync(familyInviteDto.Code, accountIdResult, ct);
         if (join.IsFailure)
         {
             return BadRequest(join.Error);
         }
         
         return NoContent();
+    }
+
+    [Authorize]
+    [HttpPost("invites")]
+    public async Task<IActionResult> CreateFamilyInviteAsync(CancellationToken ct = default)
+    {
+        var accountId = User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        {
+            return Unauthorized();
+        }
+
+        var inviteCode = await _familyInviteService.CreateInviteByAccountAsync(accountIdResult, ct);
+
+        if (inviteCode.IsFailure)
+        {
+            return inviteCode.Error switch
+            {
+                CreateInviteError.UserNotFound => NotFound("User not found."),
+                CreateInviteError.UserNotInFamily => Conflict("User does not have family."),
+                _ => StatusCode(500)
+            };
+
+        }
+        return Ok(new
+        {
+            code = inviteCode.Value
+        });
     }
 }
