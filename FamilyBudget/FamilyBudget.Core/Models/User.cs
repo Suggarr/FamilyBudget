@@ -57,9 +57,15 @@ public class User
         return Result.Success();
     }
 
-    public void LeaveFamily()
+    public Result LeaveFamily()
     {
+        if (FamilyId is null || FamilyId.Value == Guid.Empty)
+        {
+            return Result.Failure("User does not belong to a family.");
+        }
         FamilyId = null;
+        
+        return Result.Success();
     }
 
     public Result SetBalance(decimal balance)

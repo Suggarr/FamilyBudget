@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using FamilyBudget.Application.Dtos.Receipt;
+using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Core.Enums;
 
 namespace FamilyBudget.Presentation.Telegram.Receipts;

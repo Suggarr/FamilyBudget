@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.Receipt;
+using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Presentation.Telegram.Keyboards;

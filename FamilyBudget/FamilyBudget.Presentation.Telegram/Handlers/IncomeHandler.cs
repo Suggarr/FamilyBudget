@@ -1,4 +1,3 @@
-using FamilyBudget.Application.Dtos.Income;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Presentation.Telegram.State;
 using System;
@@ -6,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using FamilyBudget.Application.Dtos.Incomes;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 

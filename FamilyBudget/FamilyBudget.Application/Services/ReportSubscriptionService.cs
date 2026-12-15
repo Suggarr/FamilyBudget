@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.ReportSubscription;
+using FamilyBudget.Application.Dtos.ReportSubscriptions;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;

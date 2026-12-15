@@ -1,4 +1,4 @@
-﻿using FamilyBudget.Application.Dtos.Income;
+﻿using FamilyBudget.Application.Dtos.Incomes;
 
 namespace FamilyBudget.Application.Interfaces
 {

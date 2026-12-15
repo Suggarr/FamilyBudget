@@ -1,4 +1,4 @@
-﻿using FamilyBudget.Application.Dtos.Goal;
+﻿using FamilyBudget.Application.Dtos.Goals;
 
 namespace FamilyBudget.Application.Interfaces
 {

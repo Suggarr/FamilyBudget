@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.Receipt;
+using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Core.Enums;
 
 namespace FamilyBudget.Application.Interfaces;

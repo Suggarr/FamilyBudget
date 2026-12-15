@@ -1,7 +1,7 @@
-﻿using FamilyBudget.Application.Dtos.History;
-using FamilyBudget.Application.Interfaces;
+﻿using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Interfaces;
 using System.Linq;
+using FamilyBudget.Application.Dtos.Histories;
 
 namespace FamilyBudget.Application.Services
 {

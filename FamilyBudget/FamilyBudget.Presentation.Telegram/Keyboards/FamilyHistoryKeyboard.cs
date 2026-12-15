@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.History;
+using FamilyBudget.Application.Dtos.Histories;
 using Telegram.Bot.Types.ReplyMarkups;
 
 namespace FamilyBudget.Presentation.Telegram.Keyboards;

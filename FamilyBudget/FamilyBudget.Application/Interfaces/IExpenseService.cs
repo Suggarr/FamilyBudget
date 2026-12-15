@@ -1,4 +1,4 @@
-﻿using FamilyBudget.Core.Dtos.Expense;
+﻿using FamilyBudget.Application.Dtos.Expenses;
 
 namespace FamilyBudget.Application.Services
 {

@@ -1,5 +1,5 @@
 ﻿using CSharpFunctionalExtensions;
-using FamilyBudget.Core.Dtos.Family;
+using FamilyBudget.Application.Dtos.Families;
 using FamilyBudget.Core.Enums;
 
 namespace FamilyBudget.Application.Interfaces

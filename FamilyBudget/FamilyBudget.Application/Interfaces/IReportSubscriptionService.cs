@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.ReportSubscription;
+using FamilyBudget.Application.Dtos.ReportSubscriptions;
 
 namespace FamilyBudget.Application.Interfaces;
 

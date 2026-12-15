@@ -162,4 +162,40 @@ public sealed class FamilyMembershipWriter : IFamilyMembershipWriter
             throw new InvalidOperationException("External login no longer exists.");
         }
     }
+
+    public async Task<bool> TryCreateFamilyAsync(Family family,
+        Guid accountId,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var familyEntity = await _context.Families.AddAsync(_mapper.Map<FamilyEntity>(family), ct);
+            await _context.SaveChangesAsync(ct);
+            
+            var updatedUsers = await _context.Users
+                .Where(e => e.Id == accountId &&
+                            e.Account.DisabledAtUtc == null &&
+                            e.FamilyId == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.FamilyId, familyEntity.Entity.Id),
+                    ct);
+
+            if (updatedUsers != 1)
+            {
+                await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+                return false;
+            }
+
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            _context.ChangeTracker.Clear();
+            throw;
+        }
+    }
 }

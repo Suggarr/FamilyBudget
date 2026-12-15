@@ -1,3 +1,4 @@
+using FamilyBudget.Application.Dtos.ReportSubscriptions;
 using FamilyBudget.Application.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -74,7 +75,7 @@ public sealed class ReportSubscriptionWorker : BackgroundService
 
     private async Task ProcessSubscriptionAsync(
         IServiceProvider serviceProvider,
-        Application.Dtos.ReportSubscription.ReportSubscriptionDto subscription,
+        ReportSubscriptionDto subscription,
         CancellationToken cancellationToken)
     {
         var userService = serviceProvider.GetRequiredService<IUserService>();

@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using FamilyBudget.Core.Models;
 using FamilyBudget.Core.Models.Auth;
+using FamilyBudget.Core.Models;
 
 namespace FamilyBudget.Application.Dtos.Auth
 {

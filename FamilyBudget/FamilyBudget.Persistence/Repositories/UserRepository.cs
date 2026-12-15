@@ -51,6 +51,31 @@ public sealed class UserRepository : IUserRepository
         return entity is null ? null : _mapper.Map<User>(entity);
     }
 
+    public async Task<List<User>> GetActiveByFamilyIdAsync(Guid familyId, CancellationToken ct = default)
+    {
+        var entities = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.FamilyId == familyId &&
+                        u.Account.DisabledAtUtc == null)
+            .ToListAsync(ct);
+
+        return _mapper.Map<List<User>>(entities);
+    }
+
+    public async Task<bool> TryLeaveFamilyAsync(Guid userId,
+        Guid familyId, 
+        CancellationToken ct = default)
+    {
+        var affectedRows = await _context.Users
+            .Where(u => u.Id == userId &&
+                        u.FamilyId == familyId &&
+                        u.Account.DisabledAtUtc == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.FamilyId, (Guid?)null), ct);
+
+        return affectedRows == 1;
+    }
+    
     public Task UpdateAsync(User user) =>
         _context.Users
             .Where(entity => entity.Id == user.Id)

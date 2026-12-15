@@ -1,6 +1,7 @@
 using System.Globalization;
+using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Users;
 using FamilyBudget.Application.Interfaces;
-using FamilyBudget.Core.Dtos.User;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
@@ -70,16 +71,34 @@ public sealed class UserService : IUserService
             .ToList();
     }
 
-    public async Task LeaveFamily(long telegramId)
+    public async Task<UnitResult<LeaveFamilyError>> LeaveFamilyAsync(Guid accountId,
+        CancellationToken ct = default)
     {
-        var user = await FindTelegramUserAsync(telegramId);
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
         if (user is null)
         {
-            return;
+            return UnitResult.Failure(LeaveFamilyError.UserNotFound);
         }
+    
+        var familyId = user.FamilyId;
+        var result = user.LeaveFamily();
 
-        user.LeaveFamily();
-        await _userRepository.UpdateAsync(user);
+        if (result.IsFailure)
+        {
+            return UnitResult.Failure(LeaveFamilyError.UserNotInFamily);
+        }
+        
+        var updated = await _userRepository.TryLeaveFamilyAsync(
+            user.Id,
+            familyId!.Value,
+            ct);
+
+        if (!updated)
+        {
+            return UnitResult.Failure(LeaveFamilyError.MembershipConflict);
+        }
+        
+        return UnitResult.Success<LeaveFamilyError>();
     }
 
     public async Task SetBalanceAsync(long telegramId, decimal balance)

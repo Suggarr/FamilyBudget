@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using FamilyBudget.Application.Dtos.History;
+using FamilyBudget.Application.Dtos.Histories;
 
 namespace FamilyBudget.Presentation.Telegram.History;
 

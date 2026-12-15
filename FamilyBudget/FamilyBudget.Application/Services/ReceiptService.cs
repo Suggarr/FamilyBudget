@@ -1,8 +1,8 @@
-using FamilyBudget.Application.Dtos.Receipt;
+using FamilyBudget.Application.Dtos.Expenses;
+using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Application.Exceptions;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Application.Services;
-using FamilyBudget.Core.Dtos.Expense;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;

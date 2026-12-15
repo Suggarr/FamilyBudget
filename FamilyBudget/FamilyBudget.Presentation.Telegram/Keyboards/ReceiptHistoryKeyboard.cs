@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.Receipt;
+using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Presentation.Telegram.Receipts;
 using Telegram.Bot.Types.ReplyMarkups;
 

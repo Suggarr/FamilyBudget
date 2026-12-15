@@ -1,4 +1,5 @@
 using FamilyBudget.Application.Interfaces;
+using FamilyBudget.Core.Enums;
 using FamilyBudget.Presentation.Telegram.Handlers;
 using Telegram.Bot;
 using Telegram.Bot.Types;
@@ -61,8 +62,29 @@ public class FamilyHandler
         CallbackQuery query)
     {
         var chatId = query.Message?.Chat.Id ?? query.From.Id;
-        await _userService.LeaveFamily(query.From!.Id);
+        var user = await _userService.GetByTelegramIdAsync(query.From.Id);
 
+        if (user is null)
+        {
+            await bot.SendMessage(chatId, "Пользователь не найден.");
+            return;
+        }
+        
+        var result = await _userService.LeaveFamilyAsync(user.Id);
+
+        if (result.IsFailure)
+        {
+            var message = result.Error switch
+            {
+                LeaveFamilyError.UserNotFound => "Пользователь не найден.",
+                LeaveFamilyError.UserNotInFamily => "Вы не состоите в семье.",
+                LeaveFamilyError.MembershipConflict => "Состав семьи изменился. Повторите попытку.",
+                _ => "Не удалось покинуть семью."
+            };
+            
+            await bot.SendMessage(chatId, message);
+            return;
+        }
         var keyboard = new InlineKeyboardMarkup(new[]
         {
             new[]

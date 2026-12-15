@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.Receipt;
+using FamilyBudget.Application.Dtos.Receipts;
 
 namespace FamilyBudget.Presentation.Telegram.Receipts;
 

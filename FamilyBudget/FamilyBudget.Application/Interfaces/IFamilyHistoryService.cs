@@ -1,4 +1,4 @@
-using FamilyBudget.Application.Dtos.History;
+using FamilyBudget.Application.Dtos.Histories;
 
 namespace FamilyBudget.Application.Interfaces;
 

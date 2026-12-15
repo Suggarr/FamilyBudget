@@ -1,7 +1,7 @@
 ﻿using System.Globalization;
 using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Families;
 using FamilyBudget.Application.Interfaces;
-using FamilyBudget.Core.Dtos.Family;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;

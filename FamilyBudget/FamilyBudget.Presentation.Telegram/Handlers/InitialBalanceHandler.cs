@@ -1,4 +1,3 @@
-using FamilyBudget.Application.Dtos.Income;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Presentation.Telegram.State;
 using Telegram.Bot;

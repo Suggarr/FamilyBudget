@@ -1,13 +1,8 @@
 ﻿using AutoMapper;
-using FamilyBudget.Application.Dtos.Income;
-using FamilyBudget.Core.Dtos.Expense;
-using FamilyBudget.Core.Dtos.User;
+using FamilyBudget.Application.Dtos.Expenses;
+using FamilyBudget.Application.Dtos.Families;
+using FamilyBudget.Application.Dtos.Incomes;
 using FamilyBudget.Core.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace FamilyBudget.Application
 {
@@ -18,6 +13,8 @@ namespace FamilyBudget.Application
             CreateMap<Expense, ExpenseDto>();
             CreateMap<Income, IncomeDto>()
                 .ForCtorParam(nameof(IncomeDto.Description), options => options.MapFrom(income => income.Source));
+            CreateMap<Family, FamilyDto>();
+            CreateMap<User, FamilyMemberDto>();
         }
     }
 }

@@ -16,4 +16,8 @@ public interface IFamilyMembershipWriter
         User user,
         Account? newAccount,
         ExternalLogin? externalLogin);
+
+    Task<bool> TryCreateFamilyAsync(Family family,
+        Guid accountId,
+        CancellationToken ct = default);
 }

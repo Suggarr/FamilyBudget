@@ -1,5 +1,4 @@
 ﻿using AutoMapper;
-using FamilyBudget.Core.Dtos.Expense;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
 using System;
@@ -7,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using FamilyBudget.Application.Dtos.Expenses;
 
 namespace FamilyBudget.Application.Services
 {
