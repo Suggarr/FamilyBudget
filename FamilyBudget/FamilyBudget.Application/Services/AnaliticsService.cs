@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using FamilyBudget.Application.Dtos.Balances;
 
 namespace FamilyBudget.Application.Services
 {

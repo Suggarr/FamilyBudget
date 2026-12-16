@@ -41,9 +41,9 @@ public sealed class UserService : IUserService
         return ToDto(user, login);
     }
 
-    public async Task<UserDto?> GetByIdAsync(Guid id)
+    public async Task<UserDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
-        var user = await _userRepository.GetByIdAsync(id);
+        var user = await _userRepository.GetByIdAsync(id, ct);
         if (user is null)
         {
             return null;
@@ -51,7 +51,8 @@ public sealed class UserService : IUserService
 
         var login = await _externalLoginRepository.GetByAccountIdAsync(
             id,
-            ExternalLoginProvider.Telegram);
+            ExternalLoginProvider.Telegram,
+            ct);
 
         return ToDto(user, login);
     }
@@ -93,26 +94,34 @@ public sealed class UserService : IUserService
             familyId!.Value,
             ct);
 
-        if (!updated)
-        {
-            return UnitResult.Failure(LeaveFamilyError.MembershipConflict);
-        }
-        
-        return UnitResult.Success<LeaveFamilyError>();
+        return updated ? 
+            UnitResult.Success<LeaveFamilyError>() : 
+            UnitResult.Failure(LeaveFamilyError.MembershipConflict);
     }
 
-    public async Task SetBalanceAsync(long telegramId, decimal balance)
+    public async Task<UnitResult<SetBalanceError>> SetBalanceAsync(Guid accountId, decimal balance, CancellationToken ct = default)
     {
-        var user = await FindTelegramUserAsync(telegramId)
-            ?? throw new InvalidOperationException("User not found.");
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
+        if (user is null)
+        {
+            return UnitResult.Failure(SetBalanceError.UserNotFound);
+        }
 
+        var currentBalance = user.Balance;
         var result = user.SetBalance(balance);
         if (result.IsFailure)
         {
-            throw new InvalidOperationException(result.Error);
+            return UnitResult.Failure(SetBalanceError.InvalidBalance);
         }
 
-        await _userRepository.UpdateAsync(user);
+        var updated = await _userRepository.TrySetBalanceAsync(user.Id,
+            currentBalance,
+            user.Balance,
+            ct);
+
+        return updated ? 
+            UnitResult.Success<SetBalanceError>() : 
+            UnitResult.Failure(SetBalanceError.BalanceConflict);
     }
 
     public async Task UpdateTelegramUsernameAsync(

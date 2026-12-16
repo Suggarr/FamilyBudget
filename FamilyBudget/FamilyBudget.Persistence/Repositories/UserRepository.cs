@@ -75,7 +75,23 @@ public sealed class UserRepository : IUserRepository
 
         return affectedRows == 1;
     }
-    
+
+    public async Task<bool> TrySetBalanceAsync(
+        Guid accountId,
+        decimal currentBalance,
+        decimal newBalance,
+        CancellationToken ct = default)
+    {
+        var affectedRows = await _context.Users
+            .Where(u => u.Id == accountId &&
+                        u.Balance == currentBalance &&
+                        u.Account.DisabledAtUtc == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.Balance, newBalance), 
+                ct);
+
+        return affectedRows == 1;
+    }
     public Task UpdateAsync(User user) =>
         _context.Users
             .Where(entity => entity.Id == user.Id)

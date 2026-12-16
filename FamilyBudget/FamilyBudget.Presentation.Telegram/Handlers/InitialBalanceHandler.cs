@@ -1,4 +1,5 @@
 using FamilyBudget.Application.Interfaces;
+using FamilyBudget.Core.Enums;
 using FamilyBudget.Presentation.Telegram.State;
 using Telegram.Bot;
 using Telegram.Bot.Types;
@@ -79,8 +80,25 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
                 return;
             }
 
-            await _userService.SetBalanceAsync(message.From.Id, amount);
+            var result = await _userService.SetBalanceAsync(user.Id, amount);
 
+            if (result.IsFailure)
+            {
+                var error = result.Error switch
+                {
+                    SetBalanceError.UserNotFound =>
+                        "Пользователь не найден.",
+                    SetBalanceError.InvalidBalance =>
+                        "Баланс не может быть отрицательным.",
+                    SetBalanceError.BalanceConflict =>
+                        "Баланс изменился. Проверьте текущий баланс и введите сумму заново.",
+                    _ => "Не удалось установить баланс. Попробуйте еще раз."
+                };
+
+                await bot.SendMessage(message.Chat.Id, error);
+                return;
+            }
+            
             _state.Clear(message.From.Id);
 
             await bot.SendMessage(

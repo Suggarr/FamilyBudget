@@ -1,12 +1,6 @@
 using FamilyBudget.Application.Interfaces;
-using FamilyBudget.Application.Services;
 using FamilyBudget.Presentation.Telegram.Keyboards;
 using FamilyBudget.Presentation.Telegram.State;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -18,7 +12,6 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
     public class RegistrationHandler
     {
         private readonly IRegistrationService _registrationService;
-        private readonly IUserService _userService;
         private readonly IFamilyInviteService _familyInviteService;
         private readonly UserStateService _state;
         private readonly TempInviteStorage _inviteStorage;
@@ -26,14 +19,12 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
 
         public RegistrationHandler(
             IRegistrationService registrationService,
-            IUserService userService,
             IFamilyInviteService familyInviteService,
             UserStateService state,
             TempInviteStorage inviteStorage,
             TempRegistrationStorage registrationStorage)
         {
             _registrationService = registrationService;
-            _userService = userService;
             _familyInviteService = familyInviteService;
             _state = state;
             _inviteStorage = inviteStorage;
@@ -128,35 +119,6 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
                     message.Chat.Id,
                     "🎉 Семья успешно создана!\n\nХотите добавить начальный баланс?",
                     replyMarkup: keyboard);
-                return;
-            }
-
-            if (state == UserState.WaitingForInitialBalance)
-            {
-                if (!decimal.TryParse(message.Text, out var amount) || amount < 0)
-                {
-                    await bot.SendMessage(
-                        message.Chat.Id,
-                        "Введите корректный неотрицательный баланс.");
-                    return;
-                }
-
-                var user = await _userService.GetByTelegramIdAsync(telegramId);
-                if (user is null || !user.FamilyId.HasValue)
-                {
-                    await bot.SendMessage(message.Chat.Id, "Ошибка при добавлении баланса.");
-                    return;
-                }
-
-                await _userService.SetBalanceAsync(telegramId, amount);
-
-                _state.Clear(telegramId);
-
-                await bot.SendMessage(
-                    message.Chat.Id,
-                    $"✅ Баланс счёта установлен: <b>{amount:F2}</b>",
-                    replyMarkup: KeyboardFactory.MainMenu(),
-                    parseMode: ParseMode.Html);
                 return;
             }
 
