@@ -1,12 +1,10 @@
 ﻿using AutoMapper;
+using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Expenses;
+using FamilyBudget.Application.Interfaces;
+using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using FamilyBudget.Application.Dtos.Expenses;
 
 namespace FamilyBudget.Application.Services
 {
@@ -25,35 +23,52 @@ namespace FamilyBudget.Application.Services
             _mapper = mapper;
         }
 
-        public async Task<Guid> AddAsync(CreateExpenseDto dto)
+        public async Task<Result<Guid, CreateExpenseError>> AddAsync(
+            Guid accountId,
+            CreateExpenseRequest createExpenseRequest,
+            Guid? expectedFamilyId = null,
+            CancellationToken ct = default)
         {
+            var user = await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return Result.Failure<Guid, CreateExpenseError>(CreateExpenseError.UserNotFound);
+            }
+
+            if (expectedFamilyId.HasValue &&
+                expectedFamilyId.Value != user.FamilyId ||
+                user.FamilyId is null)
+            {
+                return CreateExpenseError.UserNotInFamily;
+            }
+
             var expenseResult = Expense.Create(
                 Guid.NewGuid(),
-                dto.FamilyId,
-                dto.UserId,
-                dto.Category,
-                dto.Amount,
-                dto.Description,
-                dto.Date);
+                user.FamilyId.Value,
+                user.Id,
+                createExpenseRequest.Category,
+                createExpenseRequest.Amount,
+                createExpenseRequest.Description,
+                createExpenseRequest.Date.UtcDateTime);
 
             if (expenseResult.IsFailure)
             {
-                throw new Exception(expenseResult.Error);
+                return expenseResult.Error;
             }
 
             var expense = expenseResult.Value;
-            var user = await _userRepository.GetByIdAsync(dto.UserId)
-                ?? throw new InvalidOperationException("User not found.");
+            
+            var debitResult = user.Debit(expense.Amount);
 
-            if (user.FamilyId != dto.FamilyId)
-                throw new InvalidOperationException("User does not belong to this family.");
-
-            var debitResult = user.Debit(dto.Amount);
             if (debitResult.IsFailure)
-                throw new InvalidOperationException(debitResult.Error);
+            {
+                return CreateExpenseError.NotEnoughFunds;
+            }
+            
+            var saved = await _financeWriter.TryAddExpenseAsync(expense, ct);
 
-            await _financeWriter.AddExpenseAsync(expense, user);
-            return expense.Id;
+            return saved ? expense.Id : CreateExpenseError.ExpenseConflict;
+            
         }
 
         public async Task<List<ExpenseDto>> GetByFamilyIdAsync(Guid familyId)

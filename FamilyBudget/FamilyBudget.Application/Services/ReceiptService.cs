@@ -1,8 +1,8 @@
+using CSharpFunctionalExtensions;
 using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Application.Exceptions;
 using FamilyBudget.Application.Interfaces;
-using FamilyBudget.Application.Services;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
@@ -123,7 +123,7 @@ public class ReceiptService : IReceiptService
             : null;
     }
 
-    public async Task<Guid> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category)
+    public async Task<Result<Guid, CreateExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category)
     {
         var receipt = await _repository.GetByIdAsync(receiptId)
             ?? throw new InvalidOperationException("Receipt not found.");
@@ -131,14 +131,26 @@ public class ReceiptService : IReceiptService
         if (receipt.Status != ReceiptStatus.Parsed)
             throw new InvalidOperationException("Only parsed receipts can be confirmed.");
 
-        var expenseId = await _expenseService.AddAsync(new CreateExpenseDto(
-            receipt.FamilyId,
+        var request = new CreateExpenseRequest
+        {
+            Category = category,
+            Amount = receipt.TotalAmount,
+            Description = BuildExpenseDescription(receipt),
+            Date = receipt.PurchasedAt,
+        };
+        
+        var expenseIdResult = await _expenseService.AddAsync(
             receipt.UserId,
-            category,
-            receipt.TotalAmount,
-            BuildExpenseDescription(receipt),
-            receipt.PurchasedAt));
+            request,
+            expectedFamilyId: receipt.FamilyId);
 
+        if (expenseIdResult.IsFailure)
+        {
+            return expenseIdResult.Error;
+        }
+        
+        var expenseId = expenseIdResult.Value;
+        
         var result = receipt.Confirm(expenseId);
         if (result.IsFailure)
             throw new InvalidOperationException(result.Error);
