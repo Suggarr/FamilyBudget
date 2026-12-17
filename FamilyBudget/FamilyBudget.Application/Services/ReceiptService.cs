@@ -123,7 +123,7 @@ public class ReceiptService : IReceiptService
             : null;
     }
 
-    public async Task<Result<Guid, CreateExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category)
+    public async Task<Result<Guid, ExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category)
     {
         var receipt = await _repository.GetByIdAsync(receiptId)
             ?? throw new InvalidOperationException("Receipt not found.");

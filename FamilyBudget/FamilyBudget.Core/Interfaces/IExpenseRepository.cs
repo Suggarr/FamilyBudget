@@ -11,6 +11,8 @@ namespace FamilyBudget.Core.Interfaces
         Task<List<Expense>> GetByPeriodAsync(Guid familyId, DateTime startDate, DateTime endDate);
         Task<List<Expense>> GetByUserIdAsync(Guid userId);
         Task<Expense?> GetByIdAsync(Guid id);
+        Task<(List<Expense> Items, int TotalCount)> GetPageByFamilyIdAsync(Guid familyId, int page, int pageSize,
+            CancellationToken ct = default);
         Task<Guid> UpdateAsync(Guid id, decimal amount, string description, DateTime date, ExpenseCategory category);
     }
 }

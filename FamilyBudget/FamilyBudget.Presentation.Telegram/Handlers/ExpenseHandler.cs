@@ -77,13 +77,13 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
             {
                 await bot.SendMessage(
                     query.Message!.Chat.Id, 
-                    CreateExpenseError.UserNotFound.ToMessage());
+                    ExpenseError.UserNotFound.ToMessage());
                 return;
             }
             if (!user.FamilyId.HasValue)
             {
                 await bot.SendMessage(query.Message!.Chat.Id,
-                    CreateExpenseError.UserNotInFamily.ToMessage());
+                    ExpenseError.UserNotInFamily.ToMessage());
                 return;
             }
 

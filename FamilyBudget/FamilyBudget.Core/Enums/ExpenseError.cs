@@ -1,6 +1,6 @@
 ﻿namespace FamilyBudget.Core.Enums;
 
-public enum CreateExpenseError
+public enum ExpenseError
 {
     UserNotFound,
     UserNotInFamily,

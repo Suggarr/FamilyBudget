@@ -1,4 +1,5 @@
-﻿using FamilyBudget.Application.Dtos.Expenses;
+﻿using FamilyBudget.Application.Dtos.Common;
+using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Application.Services;
 using FamilyBudget.Core.Enums;
@@ -50,28 +51,28 @@ public class ExpensesController : ControllerBase
         {
             return result.Error switch
             {
-                CreateExpenseError.UserNotFound =>
+                ExpenseError.UserNotFound =>
                     NotFound("User not found."),
 
-                CreateExpenseError.UserNotInFamily =>
+                ExpenseError.UserNotInFamily =>
                     Conflict("User not in family."),
 
-                CreateExpenseError.InvalidCategory =>
+                ExpenseError.InvalidCategory =>
                     BadRequest("Invalid expense category."),
 
-                CreateExpenseError.InvalidAmount =>
+                ExpenseError.InvalidAmount =>
                     BadRequest("Invalid expense amount."),
 
-                CreateExpenseError.InvalidDescription =>
+                ExpenseError.InvalidDescription =>
                     BadRequest("Invalid expense description."),
 
-                CreateExpenseError.NotEnoughFunds =>
+                ExpenseError.NotEnoughFunds =>
                     Conflict("Insufficient funds."),
 
-                CreateExpenseError.InvalidDate =>
+                ExpenseError.InvalidDate =>
                     BadRequest("Invalid expense date."),
 
-                CreateExpenseError.ExpenseConflict =>
+                ExpenseError.ExpenseConflict =>
                     Conflict("Unable to save the expense. Please try again."),
 
                 _ => StatusCode(500)
@@ -82,5 +83,39 @@ public class ExpensesController : ControllerBase
         {
             Id = result.Value
         });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetExpenses([FromQuery] PaginationRequest paginationRequest, 
+        CancellationToken ct = default)
+    {
+        var accountId = User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        {
+            return Unauthorized();
+        }
+
+        var result = await _expenseService
+            .GetPageAsync(
+                accountIdResult,
+                paginationRequest.Page,
+                paginationRequest.PageSize,
+                ct);
+        
+        if (result.IsFailure)
+        {
+            return result.Error switch
+            {
+                ExpenseError.UserNotFound =>
+                    NotFound("User not found."),
+
+                ExpenseError.UserNotInFamily =>
+                    Conflict("User not in family."),
+
+                _ => StatusCode(500)
+            };
+        }
+        
+        return Ok(result.Value);
     }
 }

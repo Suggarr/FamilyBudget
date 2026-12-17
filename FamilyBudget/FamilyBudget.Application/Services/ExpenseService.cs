@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
@@ -23,7 +24,7 @@ namespace FamilyBudget.Application.Services
             _mapper = mapper;
         }
 
-        public async Task<Result<Guid, CreateExpenseError>> AddAsync(
+        public async Task<Result<Guid, ExpenseError>> AddAsync(
             Guid accountId,
             CreateExpenseRequest createExpenseRequest,
             Guid? expectedFamilyId = null,
@@ -32,14 +33,14 @@ namespace FamilyBudget.Application.Services
             var user = await _userRepository.GetByIdAsync(accountId, ct);
             if (user is null)
             {
-                return Result.Failure<Guid, CreateExpenseError>(CreateExpenseError.UserNotFound);
+                return Result.Failure<Guid, ExpenseError>(ExpenseError.UserNotFound);
             }
 
             if (expectedFamilyId.HasValue &&
                 expectedFamilyId.Value != user.FamilyId ||
                 user.FamilyId is null)
             {
-                return CreateExpenseError.UserNotInFamily;
+                return ExpenseError.UserNotInFamily;
             }
 
             var expenseResult = Expense.Create(
@@ -62,12 +63,12 @@ namespace FamilyBudget.Application.Services
 
             if (debitResult.IsFailure)
             {
-                return CreateExpenseError.NotEnoughFunds;
+                return ExpenseError.NotEnoughFunds;
             }
             
             var saved = await _financeWriter.TryAddExpenseAsync(expense, ct);
 
-            return saved ? expense.Id : CreateExpenseError.ExpenseConflict;
+            return saved ? expense.Id : ExpenseError.ExpenseConflict;
             
         }
 
@@ -83,6 +84,30 @@ namespace FamilyBudget.Application.Services
             return _mapper.Map<List<ExpenseDto>>(expenses);
         }
 
+        public async Task<Result<PagedResult<ExpenseDto>, ExpenseError>> GetPageAsync(Guid accountId,
+            int page, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var user =  await _userRepository.GetByIdAsync(accountId, cancellationToken);
+            if (user is null)
+            {
+                return ExpenseError.UserNotFound;
+            }
+
+            if (user.FamilyId is null)
+            {
+                return ExpenseError.UserNotInFamily;
+            }
+            var pageExpenses = await _expenseRepository.GetPageByFamilyIdAsync(user.FamilyId.Value, page, pageSize, cancellationToken);
+            
+            var expensesDto = _mapper.Map<List<ExpenseDto>>(pageExpenses.Items);
+
+            return new PagedResult<ExpenseDto>(
+                expensesDto,
+                page,
+                pageSize,
+                pageExpenses.TotalCount);
+        }
+        
         public async Task DeleteAsync(Guid id)
         {
             var expense = await _expenseRepository.GetByIdAsync(id);

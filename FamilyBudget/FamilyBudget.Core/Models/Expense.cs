@@ -29,7 +29,7 @@ public class Expense
     public string Description { get; }
     public DateTime Date { get; }
 
-    public static Result<Expense, CreateExpenseError> Create(Guid id, Guid familyId, Guid userId, ExpenseCategory category, decimal amount,
+    public static Result<Expense, ExpenseError> Create(Guid id, Guid familyId, Guid userId, ExpenseCategory category, decimal amount,
         string description, DateTime date)
     {
         var validation = Validate(category, amount, description);
@@ -40,7 +40,7 @@ public class Expense
 
         if (date > DateTime.UtcNow || date < FinanceConstants.MinAllowableDate)
         {
-            return CreateExpenseError.InvalidDate;
+            return ExpenseError.InvalidDate;
         }
 
         return new Expense(
@@ -53,7 +53,7 @@ public class Expense
             date);
     }
 
-    public static Result<Expense, CreateExpenseError> Restore(Guid id, Guid familyId, Guid userId,
+    public static Result<Expense, ExpenseError> Restore(Guid id, Guid familyId, Guid userId,
         ExpenseCategory category, decimal amount,
         string description, DateTime date)
     {
@@ -72,22 +72,22 @@ public class Expense
             validation.Value,
             date);
     }
-    private static Result<string, CreateExpenseError> Validate(ExpenseCategory category, decimal amount,
+    private static Result<string, ExpenseError> Validate(ExpenseCategory category, decimal amount,
         string description)
     {
         if (!Enum.IsDefined(typeof(ExpenseCategory), category))
         {
-            return CreateExpenseError.InvalidCategory;
+            return ExpenseError.InvalidCategory;
         }
         if (amount <= 0 || amount > MAX_AMOUNT || decimal.Round(amount, 2) != amount)
         { 
-            return CreateExpenseError.InvalidAmount;
+            return ExpenseError.InvalidAmount;
         }
 
         var normalizedDescription = description?.Trim(); 
         if (string.IsNullOrWhiteSpace(normalizedDescription) || normalizedDescription.Length > MAX_DESCRIPTION_LENGTH)
         {
-            return CreateExpenseError.InvalidDescription;
+            return ExpenseError.InvalidDescription;
         }
         
         return normalizedDescription;

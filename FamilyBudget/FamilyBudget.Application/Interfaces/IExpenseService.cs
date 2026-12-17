@@ -1,4 +1,5 @@
 ﻿using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Core.Enums;
 
@@ -6,11 +7,13 @@ namespace FamilyBudget.Application.Interfaces
 {
     public interface IExpenseService
     {
-        Task<Result<Guid, CreateExpenseError>> AddAsync(
+        Task<Result<Guid, ExpenseError>> AddAsync(
             Guid accountId,
             CreateExpenseRequest createExpenseRequest,
             Guid? expectedFamilyId = null,
             CancellationToken ct = default);
+        Task<Result<PagedResult<ExpenseDto>, ExpenseError>> GetPageAsync(Guid accountId,
+            int page, int pageSize, CancellationToken cancellationToken = default);
         Task DeleteAsync(Guid id);
         Task<List<ExpenseDto>> GetByFamilyIdAsync(Guid familyId);
         Task<List<ExpenseDto>> GetByPeriodAsync(Guid familyId, DateTime startDate, DateTime endDate);

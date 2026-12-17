@@ -4,32 +4,32 @@ namespace FamilyBudget.Presentation.Telegram.Extensions;
 
 public static class CreateExpenseErrorExtensions
 {
-    public static string ToMessage(this CreateExpenseError createExpenseError)
+    public static string ToMessage(this ExpenseError expenseError)
     {
-        return createExpenseError switch
+        return expenseError switch
         {
-            CreateExpenseError.UserNotFound =>
+            ExpenseError.UserNotFound =>
                 "Пользователь не найден.",
 
-            CreateExpenseError.UserNotInFamily =>
+            ExpenseError.UserNotInFamily =>
                 "Пользователь не состоит в семье.",
 
-            CreateExpenseError.InvalidCategory =>
+            ExpenseError.InvalidCategory =>
                 "Некорректная категория расхода.",
 
-            CreateExpenseError.InvalidAmount =>
+            ExpenseError.InvalidAmount =>
                 "Некорректная сумма расхода.",
 
-            CreateExpenseError.InvalidDescription =>
+            ExpenseError.InvalidDescription =>
                 "Некорректное описание расхода.",
 
-            CreateExpenseError.NotEnoughFunds =>
+            ExpenseError.NotEnoughFunds =>
                 "Недостаточно средств на счете.",
 
-            CreateExpenseError.InvalidDate =>
+            ExpenseError.InvalidDate =>
                 "Некорректная дата",
             
-            CreateExpenseError.ExpenseConflict =>
+            ExpenseError.ExpenseConflict =>
                 "Не удалось сохранить расход. Повторите попытку.",
 
             _ => "Не удалось добавить расход."

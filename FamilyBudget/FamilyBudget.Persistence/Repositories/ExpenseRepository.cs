@@ -1,15 +1,9 @@
 using AutoMapper;
-using CSharpFunctionalExtensions;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
 using FamilyBudget.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace FamilyBudget.Persistence.Repositories
 {
@@ -62,6 +56,24 @@ namespace FamilyBudget.Persistence.Repositories
             return _mapper.Map<List<Expense>>(expenseEntities);
         }
 
+        public async Task<(List<Expense> Items, int TotalCount)> GetPageByFamilyIdAsync(Guid familyId, int page, int pageSize,
+            CancellationToken ct = default)
+        {
+            var queryExpenses = _context.Expenses
+                .AsNoTracking()
+                .Where(e => e.FamilyId == familyId);
+
+            int totalCount = await queryExpenses.CountAsync(ct);
+            
+            var expenses = await queryExpenses
+                .OrderByDescending(e => e.Date)
+                .ThenBy(e => e.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(ct);
+            
+            return (_mapper.Map<List<Expense>>(expenses), totalCount);
+        }
         public async Task<Guid> AddAsync(Expense expense)
         {
             var expenseEntity = _mapper.Map<ExpenseEntity>(expense);
