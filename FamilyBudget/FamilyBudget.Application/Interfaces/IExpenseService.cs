@@ -1,10 +1,16 @@
-﻿using FamilyBudget.Application.Dtos.Expenses;
+﻿using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Expenses;
+using FamilyBudget.Core.Enums;
 
-namespace FamilyBudget.Application.Services
+namespace FamilyBudget.Application.Interfaces
 {
     public interface IExpenseService
     {
-        Task<Guid> AddAsync(CreateExpenseDto dto);
+        Task<Result<Guid, CreateExpenseError>> AddAsync(
+            Guid accountId,
+            CreateExpenseRequest createExpenseRequest,
+            Guid? expectedFamilyId = null,
+            CancellationToken ct = default);
         Task DeleteAsync(Guid id);
         Task<List<ExpenseDto>> GetByFamilyIdAsync(Guid familyId);
         Task<List<ExpenseDto>> GetByPeriodAsync(Guid familyId, DateTime startDate, DateTime endDate);

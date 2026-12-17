@@ -1,4 +1,6 @@
+using System.Collections;
 using CSharpFunctionalExtensions;
+using FamilyBudget.Core.Constants;
 using FamilyBudget.Core.Enums;
 
 namespace FamilyBudget.Core.Models;
@@ -9,7 +11,7 @@ public class Receipt
     public const int MAX_CURRENCY_LENGTH = 3;
     public const int MAX_SOURCE_FILE_ID_LENGTH = 512;
     public const int MAX_RAW_RESPONSE_LENGTH = 100_000;
-
+    
     private readonly List<ReceiptItem> _items;
 
     private Receipt(
@@ -27,7 +29,7 @@ public class Receipt
         string rawResponse,
         ReceiptStatus status,
         Guid? expenseId,
-        IEnumerable<ReceiptItem> items)
+        List<ReceiptItem> items)
     {
         Id = id;
         FamilyId = familyId;
@@ -43,7 +45,7 @@ public class Receipt
         RawResponse = rawResponse;
         Status = status;
         ExpenseId = expenseId;
-        _items = items.ToList();
+        _items = items;
     }
 
     public Guid Id { get; }
@@ -75,33 +77,27 @@ public class Receipt
         string currency,
         string sourceFileId,
         string rawResponse,
-        IEnumerable<ReceiptItem> items,
-        Guid? expenseId = null,
-        ReceiptStatus status = ReceiptStatus.Parsed)
+        IEnumerable<ReceiptItem> items)
     {
-        if (id == Guid.Empty || familyId == Guid.Empty || userId == Guid.Empty)
-            return Result.Failure<Receipt>("Identifiers cannot be empty.");
-        var normalizedCurrency = currency?.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedCurrency) || normalizedCurrency.Length > MAX_CURRENCY_LENGTH)
-            return Result.Failure<Receipt>("Currency must be a valid three-letter code.");
-        if (string.IsNullOrWhiteSpace(sourceFileId) || sourceFileId.Length > MAX_SOURCE_FILE_ID_LENGTH)
-            return Result.Failure<Receipt>("Source file id is required.");
-        if (string.IsNullOrWhiteSpace(rawResponse) || rawResponse.Length > MAX_RAW_RESPONSE_LENGTH)
-            return Result.Failure<Receipt>("Raw parser response is required and cannot be too long.");
+        Guid? expenseId = null;
+        var status = ReceiptStatus.Parsed;
+        var normalizedCurrency = currency?.Trim().ToUpperInvariant() ?? string.Empty;
+        var normalizedItems = items.ToList();
+        
+        var validation = Validate(id, familyId, userId, merchantName,
+            subtotal, discountAmount, taxAmount, totalAmount, normalizedCurrency,
+            sourceFileId, rawResponse, expenseId, normalizedItems);
+        if (validation.IsFailure)
+        {
+            return Result.Failure<Receipt>(validation.Error);
+        }
+        
         if (purchasedAt > DateTime.UtcNow)
             return Result.Failure<Receipt>("Purchase date cannot be in the future.");
-        if (subtotal < 0 || discountAmount < 0 || taxAmount < 0 || totalAmount <= 0)
-            return Result.Failure<Receipt>("Receipt amounts are invalid.");
-
-        if (expenseId.HasValue && expenseId.Value == Guid.Empty)
-            return Result.Failure<Receipt>("Expense id cannot be empty.");
-
-        var normalizedItems = items.ToList();
-        if (normalizedItems.Count == 0)
-            return Result.Failure<Receipt>("Receipt must contain at least one item.");
-
-        if (merchantName?.Length > MAX_MERCHANT_NAME_LENGTH)
-            return Result.Failure<Receipt>("Merchant name is too long.");
+        if (purchasedAt < FinanceConstants.MinAllowableDate)
+        {
+            return Result.Failure<Receipt>($"Purchase date cannot be earlier than {FinanceConstants.MinAllowableDate.ToString("dd.MM.yyyy")}.");
+        }
 
         return Result.Success(new Receipt(
             id,
@@ -113,7 +109,7 @@ public class Receipt
             discountAmount,
             taxAmount,
             totalAmount,
-            normalizedCurrency.ToUpperInvariant(),
+            normalizedCurrency,
             sourceFileId.Trim(),
             rawResponse,
             status,
@@ -121,6 +117,51 @@ public class Receipt
             normalizedItems));
     }
 
+    public static Result<Receipt> Restore(
+        Guid id,
+        Guid familyId,
+        Guid userId,
+        string? merchantName,
+        DateTime purchasedAt,
+        decimal subtotal,
+        decimal discountAmount,
+        decimal taxAmount,
+        decimal totalAmount,
+        string currency,
+        string sourceFileId,
+        string rawResponse,
+        IEnumerable<ReceiptItem> items,
+        Guid? expenseId,
+        ReceiptStatus status)
+    {
+        var normalizedCurrency = currency?.Trim().ToUpperInvariant() ?? string.Empty;
+        var normalizedItems = items.ToList();
+        
+        var validation = Validate(id, familyId, userId, merchantName,
+            subtotal, discountAmount, taxAmount, totalAmount, normalizedCurrency,
+            sourceFileId, rawResponse, expenseId, normalizedItems);
+        if (validation.IsFailure)
+        {
+            return Result.Failure<Receipt>(validation.Error);
+        }
+        
+        return Result.Success(new Receipt(
+            id,
+            familyId,
+            userId,
+            merchantName,
+            purchasedAt,
+            subtotal,
+            discountAmount,
+            taxAmount,
+            totalAmount,
+            normalizedCurrency,
+            sourceFileId,
+            rawResponse,
+            status,
+            expenseId,
+            normalizedItems));
+    }
     public Result Confirm(Guid expenseId)
     {
         if (expenseId == Guid.Empty)
@@ -141,6 +182,37 @@ public class Receipt
             return Result.Failure("Only parsed receipts can be rejected.");
 
         Status = ReceiptStatus.Rejected;
+        return Result.Success();
+    }
+
+    private static Result Validate(Guid id, Guid familyId, Guid userId, 
+        string? merchantName, decimal subtotal, decimal discountAmount, 
+        decimal taxAmount, decimal totalAmount, string? normalizedCurrency, 
+        string sourceFileId, string rawResponse, Guid? expenseId, 
+        IReadOnlyCollection<ReceiptItem> normalizedItems)
+    {
+        if (id == Guid.Empty || familyId == Guid.Empty || userId == Guid.Empty)
+            return Result.Failure("Identifiers cannot be empty.");
+
+        if (string.IsNullOrWhiteSpace(normalizedCurrency) || normalizedCurrency.Length > MAX_CURRENCY_LENGTH)
+            return Result.Failure("Currency must be a valid three-letter code.");
+        if (string.IsNullOrWhiteSpace(sourceFileId) || sourceFileId.Length > MAX_SOURCE_FILE_ID_LENGTH)
+            return Result.Failure("Source file id is required.");
+        if (string.IsNullOrWhiteSpace(rawResponse) || rawResponse.Length > MAX_RAW_RESPONSE_LENGTH)
+            return Result.Failure("Raw parser response is required and cannot be too long.");
+
+        if (subtotal < 0 || discountAmount < 0 || taxAmount < 0 || totalAmount <= 0)
+            return Result.Failure("Receipt amounts are invalid.");
+
+        if (expenseId.HasValue && expenseId.Value == Guid.Empty)
+            return Result.Failure("Expense id cannot be empty.");
+        
+        if (normalizedItems.Count == 0)
+            return Result.Failure("Receipt must contain at least one item.");
+
+        if (merchantName?.Length > MAX_MERCHANT_NAME_LENGTH)
+            return Result.Failure("Merchant name is too long.");
+
         return Result.Success();
     }
 }

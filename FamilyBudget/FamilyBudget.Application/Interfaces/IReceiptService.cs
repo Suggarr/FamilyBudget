@@ -1,3 +1,4 @@
+using CSharpFunctionalExtensions;
 using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Core.Enums;
 
@@ -9,6 +10,6 @@ public interface IReceiptService
     Task<List<ReceiptDto>> GetByFamilyAsync(Guid familyId);
     Task<ReceiptHistoryPageDto> GetFamilyPageAsync(Guid familyId, int page, int pageSize = 5);
     Task<ReceiptDto?> GetByIdForFamilyAsync(Guid receiptId, Guid familyId);
-    Task<Guid> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category);
+    Task<Result<Guid, CreateExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category);
     Task RejectAsync(Guid receiptId);
 }

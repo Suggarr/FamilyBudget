@@ -2,6 +2,7 @@ using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Application.Services;
 using FamilyBudget.Core.Enums;
+using FamilyBudget.Presentation.Telegram.Extensions;
 using FamilyBudget.Presentation.Telegram.Keyboards;
 using FamilyBudget.Presentation.Telegram.State;
 using Telegram.Bot;
@@ -62,7 +63,8 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
         public async Task FinishAsync(
             ITelegramBotClient bot,
             CallbackQuery query,
-            ExpenseCategory category)
+            ExpenseCategory category, 
+            CancellationToken ct = default)
         {
             var userId = query.From.Id;
 
@@ -71,41 +73,44 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
 
             var user = await _userService.GetByTelegramIdAsync(userId);
 
-            if (user is null || !user.FamilyId.HasValue)
+            if (user is null)
             {
-                await bot.SendMessage(query.Message!.Chat.Id, "Пользователь не найден.");
-                return;
-            }
-
-            var dto = new CreateExpenseDto(
-                user.FamilyId.Value,
-                user.Id,
-                category,
-                amount,
-                description,
-                DateTime.UtcNow);
-
-            try
-            {
-                await _expenseService.AddAsync(dto);
-            }
-            catch (InvalidOperationException ex) when (ex.Message == "Insufficient funds.")
-            {
-                _state.Clear(userId);
-                _storage.Clear(userId);
                 await bot.SendMessage(
-                    query.Message!.Chat.Id,
-                    $"Недостаточно средств. На вашем счёте: {user.Balance:F2}",
-                    replyMarkup: KeyboardFactory.MainMenu());
+                    query.Message!.Chat.Id, 
+                    CreateExpenseError.UserNotFound.ToMessage());
+                return;
+            }
+            if (!user.FamilyId.HasValue)
+            {
+                await bot.SendMessage(query.Message!.Chat.Id,
+                    CreateExpenseError.UserNotInFamily.ToMessage());
                 return;
             }
 
+            var request = new CreateExpenseRequest
+            {
+                Category = category,
+                Amount = amount,
+                Description = description,
+                Date = DateTimeOffset.UtcNow
+            };
+
+            var result = await _expenseService.AddAsync(
+                user.Id,
+                request,
+                expectedFamilyId: user.FamilyId.Value,
+                ct: ct);
+            
+            var message = result.IsSuccess 
+                ? "Расход добавлен!"
+                : result.Error.ToMessage();
+            
             _state.Clear(userId);
             _storage.Clear(userId);
 
             await bot.SendMessage(
                 query.Message!.Chat.Id,
-                "✅ Расход добавлен!",
+                message,
                 replyMarkup: KeyboardFactory.MainMenu());
         }
     }

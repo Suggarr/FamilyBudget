@@ -1,4 +1,5 @@
 ﻿using CSharpFunctionalExtensions;
+using FamilyBudget.Core.Constants;
 using FamilyBudget.Core.Enums;
 
 namespace FamilyBudget.Core.Models;
@@ -6,7 +7,8 @@ namespace FamilyBudget.Core.Models;
 public class Expense
 {
     public const int MAX_DESCRIPTION_LENGTH = 300;
-
+    public const decimal MAX_AMOUNT = 9999999999999999.99m;
+    
     private Expense(Guid id, Guid familyId, Guid userId, ExpenseCategory category, decimal amount,
         string description, DateTime date)
     {
@@ -27,24 +29,67 @@ public class Expense
     public string Description { get; }
     public DateTime Date { get; }
 
-    public static Result<Expense> Create(Guid id, Guid familyId, Guid userId, ExpenseCategory category, decimal amount,
+    public static Result<Expense, CreateExpenseError> Create(Guid id, Guid familyId, Guid userId, ExpenseCategory category, decimal amount,
         string description, DateTime date)
     {
-        if (amount <= 0)
+        var validation = Validate(category, amount, description);
+        if (validation.IsFailure)
+        {
+            return validation.Error;
+        }
+
+        if (date > DateTime.UtcNow || date < FinanceConstants.MinAllowableDate)
+        {
+            return CreateExpenseError.InvalidDate;
+        }
+
+        return new Expense(
+            id,
+            familyId,
+            userId,
+            category,
+            amount,
+            validation.Value,
+            date);
+    }
+
+    public static Result<Expense, CreateExpenseError> Restore(Guid id, Guid familyId, Guid userId,
+        ExpenseCategory category, decimal amount,
+        string description, DateTime date)
+    {
+        var validation = Validate(category, amount, description);
+        if (validation.IsFailure)
+        {
+            return validation.Error;
+        }
+        
+        return new Expense(
+            id, 
+            familyId, 
+            userId,
+            category, 
+            amount, 
+            validation.Value,
+            date);
+    }
+    private static Result<string, CreateExpenseError> Validate(ExpenseCategory category, decimal amount,
+        string description)
+    {
+        if (!Enum.IsDefined(typeof(ExpenseCategory), category))
+        {
+            return CreateExpenseError.InvalidCategory;
+        }
+        if (amount <= 0 || amount > MAX_AMOUNT || decimal.Round(amount, 2) != amount)
         { 
-            return Result.Failure<Expense>("Amount must be greater than zero");
-        }
-        if (string.IsNullOrWhiteSpace(description) || description.Length > MAX_DESCRIPTION_LENGTH)
-        {
-            return Result.Failure<Expense>($"Description can not be empty or be longer than {MAX_DESCRIPTION_LENGTH} characters.");
+            return CreateExpenseError.InvalidAmount;
         }
 
-        if (date > DateTime.UtcNow)
+        var normalizedDescription = description?.Trim(); 
+        if (string.IsNullOrWhiteSpace(normalizedDescription) || normalizedDescription.Length > MAX_DESCRIPTION_LENGTH)
         {
-            return Result.Failure<Expense>("Date cannot be in the future");
+            return CreateExpenseError.InvalidDescription;
         }
-
-        var expense = new Expense(id, familyId, userId, category, amount, description, date);
-        return Result.Success(expense);
+        
+        return normalizedDescription;
     }
 }

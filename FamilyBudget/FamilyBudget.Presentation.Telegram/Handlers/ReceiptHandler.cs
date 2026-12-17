@@ -1,6 +1,7 @@
 using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
+using FamilyBudget.Presentation.Telegram.Extensions;
 using FamilyBudget.Presentation.Telegram.Keyboards;
 using FamilyBudget.Presentation.Telegram.Receipts;
 using FamilyBudget.Presentation.Telegram.State;
@@ -197,15 +198,18 @@ public class ReceiptHandler
 
         try
         {
-            await _receiptService.ConfirmAndCreateExpenseAsync(receiptId, (ExpenseCategory)categoryValue);
+            var result = await _receiptService.ConfirmAndCreateExpenseAsync(receiptId, (ExpenseCategory)categoryValue);
+            if (result.IsFailure)
+            {
+                await bot.SendMessage(
+                    query.Message!.Chat.Id,
+                    result.Error.ToMessage());
+                return;
+            }
             await bot.SendMessage(
                 query.Message!.Chat.Id,
                 "✅ Чек подтверждён, расход добавлен.",
                 replyMarkup: KeyboardFactory.MainMenu());
-        }
-        catch (InvalidOperationException ex) when (ex.Message == "Insufficient funds.")
-        {
-            await bot.SendMessage(query.Message!.Chat.Id, "Недостаточно средств для добавления расхода.");
         }
         catch (Exception ex)
         {

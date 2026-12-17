@@ -23,8 +23,14 @@ public class FinanceWriter : IFinanceWriter
     public Task DeleteIncomeAsync(Income income, User updatedUser) =>
         SaveDebitAsync(() => _context.Incomes.Remove(_mapper.Map<IncomeEntity>(income)), updatedUser.Id, income.Amount);
 
-    public Task AddExpenseAsync(Expense expense, User updatedUser) =>
-        SaveDebitAsync(() => _context.Expenses.Add(_mapper.Map<ExpenseEntity>(expense)), updatedUser.Id, expense.Amount);
+    public Task<bool> TryAddExpenseAsync(Expense expense, CancellationToken ct = default) =>
+        TrySaveDebitAsync(
+            () => _context.Expenses.Add(
+                _mapper.Map<ExpenseEntity>(expense)),
+            expense.UserId, 
+            expense.Amount, 
+            expense.FamilyId, 
+            ct);
 
     public Task DeleteExpenseAsync(Expense expense, User updatedUser) =>
         SaveCreditAsync(() => _context.Expenses.Remove(_mapper.Map<ExpenseEntity>(expense)), updatedUser.Id, expense.Amount);
@@ -96,19 +102,44 @@ public class FinanceWriter : IFinanceWriter
 
     private async Task SaveDebitAsync(Action change, Guid userId, decimal amount)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync();
+        var saved = await TrySaveDebitAsync(change, userId, amount);
+        if (!saved)
+        {
+            throw new InvalidOperationException("Insufficient funds.");
+        }
+    }
+
+    private async Task<bool> TrySaveDebitAsync(
+        Action change,
+        Guid userId,
+        decimal amount,
+        Guid? familyId = null,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         try
         {
             var changedRows = await _context.Users
-                .Where(u => u.Id == userId && u.Balance >= amount)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.Balance, u => u.Balance - amount));
+                .Where(u => u.Id == userId &&
+                            u.Account.DisabledAtUtc == null &&
+                            u.Balance >= amount &&
+                            (familyId == null || u.FamilyId == familyId))
+                .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(u => u.Balance, u => u.Balance - amount),
+                    ct);
 
-            if (changedRows == 0)
-                throw new InvalidOperationException("Insufficient funds.");
+            if (changedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
 
             change();
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
+
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return true;
         }
         catch
         {
