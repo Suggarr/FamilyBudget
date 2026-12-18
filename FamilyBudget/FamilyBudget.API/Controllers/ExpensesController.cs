@@ -118,4 +118,62 @@ public class ExpensesController : ControllerBase
         
         return Ok(result.Value);
     }
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetExpense(Guid id, CancellationToken ct = default)
+    {
+        var accountId = User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        {
+            return Unauthorized();
+        }
+
+        var expense = await _expenseService.GetByIdAsync(accountIdResult, id, ct);
+
+        if (expense.IsFailure)
+        {
+            return expense.Error switch
+            {
+                ExpenseError.UserNotFound =>
+                    NotFound("User not found."),
+                ExpenseError.UserNotInFamily =>
+                    Conflict("User not in family."),
+                ExpenseError.ExpenseNotFound =>
+                    NotFound("Expense not found."),
+                _ => StatusCode(500)
+            };
+        }
+        
+        return Ok(expense.Value);
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteExpense(Guid id, CancellationToken ct = default)
+    {
+        var accountId = User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        {
+            return Unauthorized();
+        }
+        
+        var result = await _expenseService.DeleteAsync(accountIdResult, id, ct);
+        if (result.IsFailure)
+        {
+            return result.Error switch
+            {
+                ExpenseError.UserNotFound =>
+                    NotFound("User not found."),
+                ExpenseError.UserNotInFamily =>
+                    Conflict("User not in family."),
+                ExpenseError.ExpenseNotFound =>
+                    NotFound("Expense not found."),
+                ExpenseError.ExpenseConflict =>
+                    Conflict("Unable to delete the expense. Please try again."),
+
+                _ => StatusCode(500)
+            };
+        }
+
+        return NoContent();
+    }
 }

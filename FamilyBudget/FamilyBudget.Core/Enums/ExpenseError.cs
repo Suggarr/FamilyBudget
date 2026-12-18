@@ -9,5 +9,6 @@ public enum ExpenseError
     InvalidDescription,
     InvalidDate,
     NotEnoughFunds,
-    ExpenseConflict
+    ExpenseConflict,
+    ExpenseNotFound
 }

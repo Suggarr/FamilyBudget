@@ -107,20 +107,53 @@ namespace FamilyBudget.Application.Services
                 pageSize,
                 pageExpenses.TotalCount);
         }
-        
-        public async Task DeleteAsync(Guid id)
+
+        public async Task<Result<ExpenseDto, ExpenseError>> GetByIdAsync(Guid accountId, Guid expenseId, CancellationToken ct = default)
         {
-            var expense = await _expenseRepository.GetByIdAsync(id);
-            if (expense is null)
-                return;
+            var user =  await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return ExpenseError.UserNotFound;
+            }
+            
+            if (user.FamilyId is null)
+            {
+                return ExpenseError.UserNotInFamily;
+            }
+            
+            var expense = await _expenseRepository.GetByIdForFamilyAsync(expenseId, user.FamilyId.Value, ct);
+            
+            return expense is null 
+                ? ExpenseError.ExpenseNotFound 
+                : Result.Success<ExpenseDto, ExpenseError>(_mapper.Map<ExpenseDto>(expense));
+        }
+        
+        public async Task<UnitResult<ExpenseError>> DeleteAsync(Guid accountId, Guid expenseId, CancellationToken ct = default)
+        {
+            var user = await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return ExpenseError.UserNotFound;
+            }
 
-            var user = await _userRepository.GetByIdAsync(expense.UserId)
-                ?? throw new InvalidOperationException("User not found.");
-            var creditResult = user.Credit(expense.Amount);
-            if (creditResult.IsFailure)
-                throw new InvalidOperationException(creditResult.Error);
-
-            await _financeWriter.DeleteExpenseAsync(expense, user);
+            if (user.FamilyId is null)
+            {
+                return ExpenseError.UserNotInFamily;
+            }
+                
+            var expense = await _expenseRepository.GetByIdForFamilyAsync(expenseId, user.FamilyId.Value, ct);
+            if (expense is null || expense.UserId != user.Id)
+            {
+                return ExpenseError.ExpenseNotFound;
+            }
+            
+            var deleteResult = await _financeWriter.TryDeleteExpenseAsync(expense, ct);
+            if (!deleteResult)
+            {
+                return ExpenseError.ExpenseConflict;
+            }
+            
+            return UnitResult.Success<ExpenseError>();
         }
     }
 }

@@ -32,9 +32,47 @@ public class FinanceWriter : IFinanceWriter
             expense.FamilyId, 
             ct);
 
-    public Task DeleteExpenseAsync(Expense expense, User updatedUser) =>
-        SaveCreditAsync(() => _context.Expenses.Remove(_mapper.Map<ExpenseEntity>(expense)), updatedUser.Id, expense.Amount);
+    public async Task<bool> TryDeleteExpenseAsync(Expense expense, CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var deletedRows = await _context.Expenses
+                .Where(e => e.Id == expense.Id &&
+                            e.UserId == expense.UserId &&
+                            e.FamilyId == expense.FamilyId &&
+                            e.Amount == expense.Amount)
+                .ExecuteDeleteAsync(ct);
 
+
+            if (deletedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+
+            var updatedRows = await _context.Users
+                .Where(u => u.Id == expense.UserId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.Balance, 
+                        u => u.Balance + expense.Amount), ct);
+            
+            if (updatedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+            
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+    
     public Task AddSavingsContributionAsync(SavingsContribution contribution, User updatedUser) =>
         SaveDebitAsync(() => _context.SavingsContributions.Add(_mapper.Map<SavingsContributionEntity>(contribution)), updatedUser.Id, contribution.Amount);
 

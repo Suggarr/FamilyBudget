@@ -74,6 +74,15 @@ namespace FamilyBudget.Persistence.Repositories
             
             return (_mapper.Map<List<Expense>>(expenses), totalCount);
         }
+
+        public async Task<Expense?> GetByIdForFamilyAsync(Guid expenseId, Guid familyId, CancellationToken ct = default)
+        {
+            var expense = await _context.Expenses
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.FamilyId == familyId && e.Id == expenseId, ct);
+            
+            return expense is null ? null : _mapper.Map<Expense>(expense);
+        }
         public async Task<Guid> AddAsync(Expense expense)
         {
             var expenseEntity = _mapper.Map<ExpenseEntity>(expense);

@@ -14,7 +14,9 @@ namespace FamilyBudget.Application.Interfaces
             CancellationToken ct = default);
         Task<Result<PagedResult<ExpenseDto>, ExpenseError>> GetPageAsync(Guid accountId,
             int page, int pageSize, CancellationToken cancellationToken = default);
-        Task DeleteAsync(Guid id);
+        Task<Result<ExpenseDto, ExpenseError>> GetByIdAsync(Guid accountId, Guid expenseId,
+            CancellationToken ct = default);
+        Task<UnitResult<ExpenseError>> DeleteAsync(Guid accountId, Guid expenseId, CancellationToken ct = default);
         Task<List<ExpenseDto>> GetByFamilyIdAsync(Guid familyId);
         Task<List<ExpenseDto>> GetByPeriodAsync(Guid familyId, DateTime startDate, DateTime endDate);
     }
