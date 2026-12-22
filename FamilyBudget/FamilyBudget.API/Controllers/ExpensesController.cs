@@ -33,7 +33,7 @@ public class ExpensesController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateExpense([FromBody] CreateExpenseRequest createExpenseRequest,
+    public async Task<IActionResult> CreateExpense([FromBody] ExpenseRequest expenseRequest,
         CancellationToken ct = default)
     {
         var accountId = User?.FindFirst("sub")?.Value;
@@ -44,7 +44,7 @@ public class ExpensesController : ControllerBase
 
         var result = await _expenseService.AddAsync(
             accountIdResult,
-            createExpenseRequest,
+            expenseRequest,
             ct: ct);
 
         if (result.IsFailure)
@@ -174,6 +174,55 @@ public class ExpensesController : ControllerBase
             };
         }
 
+        return NoContent();
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> UpdateExpense(Guid id, [FromBody] ExpenseRequest expenseRequest,
+        CancellationToken ct = default)
+    {
+        var accountId = User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        {
+            return Unauthorized();
+        }
+
+        var result = await _expenseService.UpdateAsync(accountIdResult, id, expenseRequest, ct);
+        if (result.IsFailure)
+        {
+            return result.Error switch
+            {
+                ExpenseError.UserNotFound =>
+                    NotFound("User not found."),
+
+                ExpenseError.UserNotInFamily =>
+                    Conflict("User not in family."),
+                
+                ExpenseError.ExpenseNotFound =>
+                    NotFound("Expense not found."),
+
+                ExpenseError.InvalidCategory =>
+                    BadRequest("Invalid expense category."),
+
+                ExpenseError.InvalidAmount =>
+                    BadRequest("Invalid expense amount."),
+
+                ExpenseError.InvalidDescription =>
+                    BadRequest("Invalid expense description."),
+
+                ExpenseError.NotEnoughFunds =>
+                    Conflict("Insufficient funds."),
+
+                ExpenseError.InvalidDate =>
+                    BadRequest("Invalid expense date."),
+
+                ExpenseError.ExpenseConflict =>
+                    Conflict("Unable to update the expense. Please try again."),
+
+                _ => StatusCode(500)
+            };
+        }
+        
         return NoContent();
     }
 }

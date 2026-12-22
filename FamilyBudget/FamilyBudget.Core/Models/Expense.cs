@@ -72,6 +72,12 @@ public class Expense
             validation.Value,
             date);
     }
+
+    public Result<Expense, ExpenseError> Update(
+        ExpenseCategory category,
+        decimal amount,
+        string description,
+        DateTime date) => Create(Id, FamilyId, UserId, category, amount, description, date);
     private static Result<string, ExpenseError> Validate(ExpenseCategory category, decimal amount,
         string description)
     {

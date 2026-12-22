@@ -9,7 +9,7 @@ namespace FamilyBudget.Application.Interfaces
     {
         Task<Result<Guid, ExpenseError>> AddAsync(
             Guid accountId,
-            CreateExpenseRequest createExpenseRequest,
+            ExpenseRequest expenseRequest,
             Guid? expectedFamilyId = null,
             CancellationToken ct = default);
         Task<Result<PagedResult<ExpenseDto>, ExpenseError>> GetPageAsync(Guid accountId,
@@ -17,6 +17,11 @@ namespace FamilyBudget.Application.Interfaces
         Task<Result<ExpenseDto, ExpenseError>> GetByIdAsync(Guid accountId, Guid expenseId,
             CancellationToken ct = default);
         Task<UnitResult<ExpenseError>> DeleteAsync(Guid accountId, Guid expenseId, CancellationToken ct = default);
+        Task<UnitResult<ExpenseError>> UpdateAsync(
+            Guid accountId,
+            Guid expenseId,
+            ExpenseRequest expenseRequest,
+            CancellationToken ct = default);
         Task<List<ExpenseDto>> GetByFamilyIdAsync(Guid familyId);
         Task<List<ExpenseDto>> GetByPeriodAsync(Guid familyId, DateTime startDate, DateTime endDate);
     }

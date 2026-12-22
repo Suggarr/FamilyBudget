@@ -8,6 +8,8 @@ public interface IFinanceWriter
     Task DeleteIncomeAsync(Income income, User updatedUser);
     Task<bool> TryAddExpenseAsync(Expense expense, CancellationToken ct = default);
     Task<bool> TryDeleteExpenseAsync(Expense expense, CancellationToken ct = default);
+    Task<bool> TryUpdateExpenseAsync(Expense originalExpense, Expense updatedExpense,
+        CancellationToken ct = default);
     Task AddSavingsContributionAsync(SavingsContribution contribution, User updatedUser);
     Task AddSavingsWithdrawalAsync(SavingsWithdrawal withdrawal, User updatedUser);
 }

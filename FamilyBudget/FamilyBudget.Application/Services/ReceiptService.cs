@@ -131,7 +131,7 @@ public class ReceiptService : IReceiptService
         if (receipt.Status != ReceiptStatus.Parsed)
             throw new InvalidOperationException("Only parsed receipts can be confirmed.");
 
-        var request = new CreateExpenseRequest
+        var request = new ExpenseRequest
         {
             Category = category,
             Amount = receipt.TotalAmount,

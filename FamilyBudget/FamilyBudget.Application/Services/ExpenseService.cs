@@ -26,7 +26,7 @@ namespace FamilyBudget.Application.Services
 
         public async Task<Result<Guid, ExpenseError>> AddAsync(
             Guid accountId,
-            CreateExpenseRequest createExpenseRequest,
+            ExpenseRequest expenseRequest,
             Guid? expectedFamilyId = null,
             CancellationToken ct = default)
         {
@@ -47,10 +47,10 @@ namespace FamilyBudget.Application.Services
                 Guid.NewGuid(),
                 user.FamilyId.Value,
                 user.Id,
-                createExpenseRequest.Category,
-                createExpenseRequest.Amount,
-                createExpenseRequest.Description,
-                createExpenseRequest.Date.UtcDateTime);
+                expenseRequest.Category,
+                expenseRequest.Amount,
+                expenseRequest.Description,
+                expenseRequest.Date.UtcDateTime);
 
             if (expenseResult.IsFailure)
             {
@@ -154,6 +154,48 @@ namespace FamilyBudget.Application.Services
             }
             
             return UnitResult.Success<ExpenseError>();
+        }
+
+        public async Task<UnitResult<ExpenseError>> UpdateAsync(
+            Guid accountId,
+            Guid expenseId,
+            ExpenseRequest expenseRequest,
+            CancellationToken ct = default)
+        {
+            var user = await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return ExpenseError.UserNotFound;
+            }
+
+            if (user.FamilyId is null)
+            {
+                return ExpenseError.UserNotInFamily;
+            }
+
+            var originalExpense = await _expenseRepository.GetByIdForFamilyAsync(expenseId, user.FamilyId.Value, ct);
+            if (originalExpense is null || originalExpense.UserId != user.Id)
+            {
+                return ExpenseError.ExpenseNotFound;
+            }
+            
+            var updatedResult = originalExpense.Update(expenseRequest.Category, expenseRequest.Amount, expenseRequest.Description, expenseRequest.Date.UtcDateTime);
+            if (updatedResult.IsFailure)
+            {
+                return updatedResult.Error;
+            }
+            var updatedExpense = updatedResult.Value;
+            
+            var difference = updatedExpense.Amount - originalExpense.Amount;
+            if (difference > 0 && user.Balance < difference)
+            {
+                return ExpenseError.NotEnoughFunds;
+            }
+            
+            var saved = await _financeWriter.TryUpdateExpenseAsync(originalExpense, updatedExpense, ct);
+            return saved ?
+                UnitResult.Success<ExpenseError>() : 
+                UnitResult.Failure(ExpenseError.ExpenseConflict);
         }
     }
 }

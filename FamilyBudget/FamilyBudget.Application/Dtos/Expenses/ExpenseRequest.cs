@@ -4,7 +4,7 @@ using FamilyBudget.Core.Models;
 
 namespace FamilyBudget.Application.Dtos.Expenses;
 
-public sealed class CreateExpenseRequest
+public sealed class ExpenseRequest
 {
     public required ExpenseCategory Category { get; init; }
     public required decimal Amount  { get; init; }

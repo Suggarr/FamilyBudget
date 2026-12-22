@@ -87,7 +87,7 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
                 return;
             }
 
-            var request = new CreateExpenseRequest
+            var request = new ExpenseRequest
             {
                 Category = category,
                 Amount = amount,
