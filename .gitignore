@@ -367,4 +367,4 @@ FodyWeavers.xsd
 
 **/.idea/
 
-FamilyBudget/FamilyBudget.API/appsettings.Development.json
+**/appsettings.Development.json
