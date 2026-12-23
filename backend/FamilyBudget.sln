@@ -13,10 +13,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FamilyBudget.Infrastructure
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Элементы решения", "Элементы решения", "{754FC069-D67B-A9D7-50A1-8D1CA196D8F1}"
 	ProjectSection(SolutionItems) = preProject
-		..\.env = ..\.env
-		..\docker-compose.yml = ..\docker-compose.yml
 		ToDo.md = ToDo.md
+		..\.env = ..\.env
 		..\.env.example = ..\.env.example
+		..\README.md = ..\README.md
+		..\docker-compose.yml = ..\docker-compose.yml
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FamilyBudget.Persistence", "FamilyBudget.Persistence\FamilyBudget.Persistence.csproj", "{AAADCC1E-8C46-4309-9470-1BDAFEF8AD7A}"
