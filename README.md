@@ -51,18 +51,26 @@ FamilyBudget помогает вести общий бюджет семьи в T
 
 [Docker Compose](docker-compose.yml) запускает PostgreSQL и, по желанию, Ollama. **API, Telegram-бот и фоновые задачи работают в одном процессе** `FamilyBudget.API` на компьютере. Для работы бота и отправки отчётов этот процесс должен оставаться запущенным.
 
-Скачайте и распакуйте проект или клонируйте репозиторий. Откройте PowerShell в **корне репозитория** — каталоге с `README.md`, `docker-compose.yml` и папкой `backend`. Выполняйте все команды из этого каталога. Переходить в `backend` не нужно.
+Скачайте и распакуйте проект или клонируйте репозиторий. Откройте два окна PowerShell в **корне репозитория** — каталоге с `README.md`, `docker-compose.yml` и папкой `backend`.
+
+- **Первое окно — корень репозитория.** Здесь выполняйте команды Docker Compose и Git.
+- **Второе окно — `backend`.** Перейдите в него на шаге 1 и выполняйте там все команды `dotnet`, включая миграции и запуск API.
 
 ### 1. Проверить инструменты
 
 Установите [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) и [Docker с Compose](https://docs.docker.com/compose/install/). Запустите Docker. В Telegram создайте бота через [@BotFather](https://t.me/BotFather) командой `/newbot` и сохраните полученный токен. Он нужен даже для локального запуска API.
 
+В первом окне проверьте Docker командой `docker compose version`. Во втором окне выполните:
+
 ```powershell
+Set-Location .\backend
+dotnet --version
 dotnet --list-sdks
 dotnet --list-runtimes
-docker compose version
 dotnet ef --version
 ```
+
+Файл [backend/global.json](backend/global.json) задаёт минимальную версию SDK **8.0.428**. С политикой [`rollForward: latestFeature`](https://learn.microsoft.com/ru-ru/dotnet/core/tools/global-json#rollforward) команда `dotnet --version` выбирает самый новый установленный SDK ветки `8.0` не ниже этой версии. SDK 9 и 10 можно оставить для других проектов, но они не заменяют SDK 8 для этого решения.
 
 В списке сред выполнения должны быть `Microsoft.NETCore.App 8.0.x` и `Microsoft.AspNetCore.App 8.0.x`. Если команда `dotnet ef` не найдена, установите инструмент той же версии, что и EF Core в проекте:
 
@@ -71,6 +79,8 @@ dotnet tool install --global dotnet-ef --version 8.0.34
 ```
 
 ### 2. Настроить Docker
+
+Вернитесь в первое окно PowerShell (корень репозитория).
 
 Если у вас ещё нет `.env`, создайте его из [шаблона](.env.example). Существующий файл перезаписывать не нужно.
 
@@ -136,21 +146,26 @@ git check-ignore .env backend/FamilyBudget.API/appsettings.Development.json
 
 ### 4. Собрать проект и применить миграции
 
+Во втором окне PowerShell (папка `backend`) соберите решение:
+
 ```powershell
-dotnet restore backend/FamilyBudget.sln
-dotnet build backend/FamilyBudget.sln --no-restore
-dotnet ef database update --project backend/FamilyBudget.Persistence --startup-project backend/FamilyBudget.API -- --environment Development
+dotnet restore FamilyBudget.sln
+dotnet build FamilyBudget.sln --no-restore
 ```
 
-Миграции хранятся в `Persistence`, а строку подключения [EF Core получает через стартовый проект](https://learn.microsoft.com/ef/core/cli/dotnet) `API`. Команда обновляет базу, указанную в строке подключения. Перед обновлением существующей базы проверьте её имя и сделайте резервную копию.
+Миграции хранятся в `Persistence`, а строку подключения [EF Core получает через стартовый проект](https://learn.microsoft.com/ef/core/cli/dotnet) `API`. Перед обновлением существующей базы проверьте её имя и сделайте резервную копию. Затем в том же окне примените миграции:
+
+```powershell
+dotnet ef database update --project FamilyBudget.Persistence --startup-project FamilyBudget.API -- --environment Development
+```
 
 ### 5. Запустить API и Telegram
 
-При первом запуске на Windows подтвердите доверие к локальному HTTPS-сертификату. Затем запустите приложение:
+Оставайтесь в `backend`. При первом запуске на Windows подтвердите доверие к локальному HTTPS-сертификату. Затем запустите приложение:
 
 ```powershell
 dotnet dev-certs https --trust
-dotnet run --project backend/FamilyBudget.API --launch-profile https
+dotnet run --project FamilyBudget.API --launch-profile https
 ```
 
 В Rider или Visual Studio откройте [FamilyBudget.sln](backend/FamilyBudget.sln), выберите стартовый проект `FamilyBudget.API` и профиль `https`. Не запускайте второй экземпляр с тем же токеном бота.
@@ -158,6 +173,8 @@ dotnet run --project backend/FamilyBudget.API --launch-profile https
 Проверьте [Swagger](https://localhost:7154/swagger) и отправьте боту `/start`. В консоли должна появиться строка `Telegram bot polling started`. Для остановки приложения нажмите `Ctrl+C`.
 
 ### 6. Включить распознавание чеков (необязательно)
+
+Команды Docker выполняйте в первом окне, из корня репозитория. API во втором окне можно оставить запущенным.
 
 В текущем Compose задано `gpus: all`. Для запуска без изменений нужна поддержка GPU в Docker. Для работы на CPU уберите эту строку из локальной конфигурации сервиса `ollama`. Если нужны только ручные операции, пропустите шаг.
 
@@ -290,26 +307,20 @@ API принимает JWT из cookie, а не из заголовка `Authori
 | --- | --- |
 | `Bot token invalid` или бот не отвечает | Проверьте `Telegram:BotToken` в локальном JSON, профиль `https` и логи API. Убедитесь, что с этим токеном запущен только один бот. |
 | API не подключается к PostgreSQL | Выполните `docker compose ps` и `docker compose logs --tail 50 postgres`. Для API на хосте нужен опубликованный порт (по умолчанию 5433), а не внутренний 5432. |
-| Таблица не найдена | Сверьте имя БД и повторите команду миграций с `--startup-project backend/FamilyBudget.API`. |
+| Таблица не найдена | Сверьте имя БД и повторите команду миграций из папки `backend` с `--startup-project FamilyBudget.API`. |
 | `400 Invalid or missing CSRF token` | Получите новый `requestToken` в том же клиенте, где хранятся cookie. Проверьте заголовок `X-CSRF-TOKEN`. |
 | `401 Unauthorized` | Проверьте HTTPS, наличие cookie и срок действия входа. Попробуйте обновить токены или войдите заново. |
 | `409 Conflict` при записи операции | Проверьте членство в семье и баланс. Если данные изменились, перечитайте профиль и историю перед повторной отправкой. |
 | Код приглашения не принимается | Попросите новое приглашение. Для API отправляйте только код, не полную ссылку. |
 | Чек обрабатывается долго или не распознаётся | Сверьте `docker compose exec ollama ollama list` с `Ollama:Model`, проверьте `docker compose logs --tail 50 ollama`. При ошибке размера контекста проверьте `OLLAMA_CONTEXT_LENGTH`. |
-| После переноса решения ошибка `DirectoryNotFoundException` с `jsmodules` | Остановите API, выполните `dotnet clean backend/FamilyBudget.sln` и заново соберите проект. |
+| После переноса решения ошибка `DirectoryNotFoundException` с `jsmodules` | Остановите API, в папке `backend` выполните `dotnet clean FamilyBudget.sln` и заново соберите проект. |
 | Rider сообщает `Invalid VCS root mapping` | В **Settings → Version Control → Directory Mappings** укажите каталог, который возвращает `git rev-parse --show-toplevel`, а не папку решения. |
 
-### .NET 8 установлен, но терминал его не видит
+### Почему `dotnet --version` показывает другую версию?
 
-Проверьте `Get-Command dotnet` и `dotnet --list-runtimes`. Если SDK 8 установлен отдельно в пользовательском каталоге, проверьте его командой `& "$HOME\.dotnet\dotnet.exe" --list-sdks`. Если там есть версия 8, выберите её для текущего окна PowerShell:
+При выборе SDK командная строка .NET ищет `global.json` в текущем каталоге и выше, но не во вложенных папках. Поэтому в корне репозитория вы можете увидеть SDK 10, а в `backend` — SDK 8. Это нормально.
 
-```powershell
-$env:DOTNET_ROOT = "$HOME\.dotnet"
-$env:Path = "$env:DOTNET_ROOT;$env:Path"
-dotnet --list-runtimes
-```
-
-Повторите сборку и миграции в этом же окне. Если версии 8 нет ни в одном списке, установите .NET 8 SDK.
+Если в `backend` появляется ошибка `A compatible .NET SDK was not found`, выполните `Get-Command dotnet` и `dotnet --list-sdks`. Проверьте, что выбранный `dotnet.exe` видит SDK 8.0.428 или более новый SDK ветки 8.0. Если нет, установите [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), перезапустите терминал и повторите шаг 1. Сам `global.json` не устанавливает SDK.
 
 ### Остановка и хранение данных
 

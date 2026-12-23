@@ -1,4 +1,5 @@
-﻿using FamilyBudget.Application.Dtos.Incomes;
+﻿using FamilyBudget.Application.Dtos.Common;
+using FamilyBudget.Application.Dtos.Incomes;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -59,5 +60,33 @@ public class IncomesController : ControllerBase
         {
             Id = result.Value
         });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetIncomes([FromQuery] PaginationRequest paginationRequest, CancellationToken ct = default)
+    {
+        var accountId = User?.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        {
+            return Unauthorized();
+        }
+
+        var result = await _incomeService
+            .GetPageAsync(accountIdResult, paginationRequest.Page, paginationRequest.PageSize, ct);
+        if (result.IsFailure)
+        {
+            return result.Error switch
+            {
+                IncomeError.UserNotFound =>
+                    NotFound("User not found."),
+
+                IncomeError.UserNotInFamily =>
+                    Conflict("User not in family."),
+
+                _ => StatusCode(500)
+            };
+        }
+
+        return Ok(result.Value);
     }
 }

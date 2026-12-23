@@ -65,6 +65,23 @@ namespace FamilyBudget.Persistence.Repositories
             return _mapper.Map<List<Income>>(incomeEntities);
         }
 
+        public async Task<(List<Income> Items, int TotalCount)> GetPageByFamilyIdAsync(
+            Guid familyId, int page, int pageSize, CancellationToken ct = default)
+        {
+            var queryIncomes = _context.Incomes
+                .AsNoTracking()
+                .Where(i => i.FamilyId == familyId);
+
+            int totalCount = await queryIncomes.CountAsync(ct);
+            var incomes = await queryIncomes
+                .OrderByDescending(i => i.Date)
+                .ThenBy(i => i.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(ct);
+
+            return (_mapper.Map<List<Income>>(incomes), totalCount);
+        }
         public async Task<Guid> AddAsync(Income income)
         {
             var incomeEntity = _mapper.Map<IncomeEntity>(income);

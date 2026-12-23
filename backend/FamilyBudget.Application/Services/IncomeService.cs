@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Incomes;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
@@ -73,6 +74,33 @@ namespace FamilyBudget.Application.Services
             return _mapper.Map<List<IncomeDto>>(incomes);
         }
 
+        public async Task<Result<PagedResult<IncomeDto>, IncomeError>> GetPageAsync(
+            Guid accountId,
+            int page,
+            int pageSize,
+            CancellationToken ct = default)
+        {
+            var user = await  _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return IncomeError.UserNotFound;
+            }
+
+            if (user.FamilyId is null)
+            {
+                return IncomeError.UserNotInFamily;
+            }
+
+            var pageIncomes = await _incomeRepository
+                .GetPageByFamilyIdAsync(user.FamilyId.Value, page, pageSize, ct);
+
+            var incomesDto = _mapper.Map<List<IncomeDto>>(pageIncomes.Items);
+            return new PagedResult<IncomeDto>(
+                incomesDto,
+                page,
+                pageSize,
+                pageIncomes.TotalCount);
+        }
         public async Task DeleteAsync(Guid id)
         {
             var income = await _incomeRepository.GetByIdAsync(id);
