@@ -1,4 +1,6 @@
+using AutoMapper;
 using CSharpFunctionalExtensions;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Application.Exceptions;
@@ -11,20 +13,25 @@ namespace FamilyBudget.Application.Services;
 
 public class ReceiptService : IReceiptService
 {
-    private readonly IReceiptParser _parser;
-    private readonly IReceiptRepository _repository;
+    private readonly IReceiptParser _receiptParser;
+    private readonly IReceiptRepository _receiptRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IExpenseService _expenseService;
+    private readonly IMapper _mapper;
 
-    public ReceiptService(IReceiptParser parser, IReceiptRepository repository, IExpenseService expenseService)
+    public ReceiptService(IReceiptParser receiptParser, IReceiptRepository receiptRepository,
+        IUserRepository userRepository, IExpenseService expenseService, IMapper mapper)
     {
-        _parser = parser;
-        _repository = repository;
+        _receiptParser = receiptParser;
+        _receiptRepository = receiptRepository;
+        _userRepository = userRepository;
         _expenseService = expenseService;
+        _mapper = mapper;
     }
 
     public async Task<ReceiptDto> ParseAndSaveAsync(CreateReceiptDto dto, CancellationToken cancellationToken = default)
     {
-        var parsed = await _parser.ParseAsync(dto.ImageBytes, dto.MediaType, cancellationToken);
+        var parsed = await _receiptParser.ParseAsync(dto.ImageBytes, dto.MediaType, cancellationToken);
         var items = new List<ReceiptItem>();
 
         foreach (var parsedItem in parsed.Items)
@@ -77,55 +84,63 @@ public class ReceiptService : IReceiptService
         if (receiptResult.IsFailure)
             throw new InvalidOperationException(receiptResult.Error);
 
-        await _repository.AddAsync(receiptResult.Value);
-        return ToDto(receiptResult.Value);
+        await _receiptRepository.AddAsync(receiptResult.Value);
+        return _mapper.Map<ReceiptDto>(receiptResult.Value);
+    }
+
+    public async Task<Result<ReceiptDto, ReceiptError>> GetByIdAsync(Guid accountId, Guid receiptId,
+        CancellationToken ct = default)
+    {
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
+
+        return await GetByIdForUserAsync(user, receiptId, ct);
+    }
+
+    public async Task<Result<ReceiptDto, ReceiptError>> GetByIdByExternalLoginAsync(
+        ExternalLoginProvider provider,
+        string providerSubject,
+        Guid receiptId,
+        CancellationToken ct = default)
+    {
+        var user = await _userRepository
+            .GetByExternalLoginAsync(provider, providerSubject, ct);
+
+        return await GetByIdForUserAsync(user, receiptId, ct);
     }
 
     public async Task<List<ReceiptDto>> GetByFamilyAsync(Guid familyId)
     {
-        var receipts = await _repository.GetByFamilyIdAsync(familyId);
-        return receipts.Select(ToDto).ToList();
+        var receipts = await _receiptRepository.GetByFamilyIdAsync(familyId);
+        return _mapper.Map<List<ReceiptDto>>(receipts);
     }
 
-    public async Task<ReceiptHistoryPageDto> GetFamilyPageAsync(
-        Guid familyId,
+    public async Task<Result<PagedResult<ReceiptDto>, ReceiptError>> GetPageAsync(
+        Guid accountId,
         int page,
-        int pageSize = 5)
+        int pageSize,
+        CancellationToken ct = default)
     {
-        if (familyId == Guid.Empty)
-            throw new ArgumentException("Family ID cannot be empty.", nameof(familyId));
-        if (page <= 0)
-            throw new ArgumentOutOfRangeException(nameof(page), "Page number must be greater than zero.");
-        if (pageSize is < 1 or > 20)
-            throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 20.");
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
 
-        var receipts = await _repository.GetByFamilyIdAsync(familyId);
-        var totalCount = receipts.Count;
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
-        var actualPage = Math.Min(page, totalPages);
-        var items = receipts
-            .Skip((actualPage - 1) * pageSize)
-            .Take(pageSize)
-            .Select(ToDto)
-            .ToList();
-
-        return new ReceiptHistoryPageDto(items, actualPage, pageSize, totalCount, totalPages);
+        return await GetPageForUserAsync(user, page, pageSize, ct);
     }
 
-    public async Task<ReceiptDto?> GetByIdForFamilyAsync(Guid receiptId, Guid familyId)
+    public async Task<Result<PagedResult<ReceiptDto>, ReceiptError>> GetPageByExternalLoginAsync(
+        ExternalLoginProvider provider,
+        string providerSubject,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
     {
-        if (receiptId == Guid.Empty || familyId == Guid.Empty)
-            return null;
+        var user = await _userRepository
+            .GetByExternalLoginAsync(provider, providerSubject, ct);
 
-        var receipt = await _repository.GetByIdAsync(receiptId);
-        return receipt is not null && receipt.FamilyId == familyId
-            ? ToDto(receipt)
-            : null;
+        return await GetPageForUserAsync(user, page, pageSize, ct);
     }
 
     public async Task<Result<Guid, ExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category)
     {
-        var receipt = await _repository.GetByIdAsync(receiptId)
+        var receipt = await _receiptRepository.GetByIdAsync(receiptId)
             ?? throw new InvalidOperationException("Receipt not found.");
 
         if (receipt.Status != ReceiptStatus.Parsed)
@@ -138,7 +153,7 @@ public class ReceiptService : IReceiptService
             Description = BuildExpenseDescription(receipt),
             Date = receipt.PurchasedAt,
         };
-        
+
         var expenseIdResult = await _expenseService.AddAsync(
             receipt.UserId,
             request,
@@ -148,49 +163,27 @@ public class ReceiptService : IReceiptService
         {
             return expenseIdResult.Error;
         }
-        
+
         var expenseId = expenseIdResult.Value;
-        
+
         var result = receipt.Confirm(expenseId);
         if (result.IsFailure)
             throw new InvalidOperationException(result.Error);
 
-        await _repository.UpdateAsync(receipt);
+        await _receiptRepository.UpdateAsync(receipt);
         return expenseId;
     }
 
     public async Task RejectAsync(Guid receiptId)
     {
-        var receipt = await _repository.GetByIdAsync(receiptId)
+        var receipt = await _receiptRepository.GetByIdAsync(receiptId)
             ?? throw new InvalidOperationException("Receipt not found.");
         var result = receipt.Reject();
         if (result.IsFailure)
             throw new InvalidOperationException(result.Error);
 
-        await _repository.UpdateAsync(receipt);
+        await _receiptRepository.UpdateAsync(receipt);
     }
-
-    private static ReceiptDto ToDto(Receipt receipt) => new(
-        receipt.Id,
-        receipt.FamilyId,
-        receipt.UserId,
-        receipt.MerchantName,
-        receipt.PurchasedAt,
-        receipt.Subtotal,
-        receipt.DiscountAmount,
-        receipt.TaxAmount,
-        receipt.TotalAmount,
-        receipt.Currency,
-        receipt.SourceFileId,
-        receipt.Status,
-        receipt.ExpenseId,
-        receipt.Items.Select(item => new ReceiptItemDto(
-            item.Id,
-            item.Name,
-            item.Quantity,
-            item.UnitPrice,
-            item.DiscountAmount,
-            item.TotalAmount)).ToList());
 
     private static string BuildExpenseDescription(Receipt receipt)
     {
@@ -204,5 +197,54 @@ public class ReceiptService : IReceiptService
         return description.Length <= Expense.MAX_DESCRIPTION_LENGTH
             ? description
             : description[..Expense.MAX_DESCRIPTION_LENGTH];
+    }
+
+    private async Task<Result<PagedResult<ReceiptDto>, ReceiptError>> GetPageForUserAsync(
+        User? user,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        if (user is null)
+        {
+            return ReceiptError.UserNotFound;
+        }
+
+        if (user.FamilyId is null)
+        {
+            return ReceiptError.UserNotInFamily;
+        }
+
+        var pageReceipts = await _receiptRepository.GetPageByFamilyIdAsync(user.FamilyId.Value, page, pageSize, ct);
+
+        var receiptsDto = _mapper.Map<List<ReceiptDto>>(pageReceipts.Items);
+
+        return new PagedResult<ReceiptDto>(
+            receiptsDto,
+            page,
+            pageSize,
+            pageReceipts.TotalCount);
+    }
+
+    private async Task<Result<ReceiptDto, ReceiptError>> GetByIdForUserAsync(User? user, Guid receiptId,
+        CancellationToken ct = default)
+    {
+        if (user is null)
+        {
+            return ReceiptError.UserNotFound;
+        }
+
+        if (user.FamilyId is null)
+        {
+            return ReceiptError.UserNotInFamily;
+        }
+
+        var receipt = await _receiptRepository.GetByIdForFamilyAsync(receiptId, user.FamilyId.Value, ct);
+        if (receipt is null)
+        {
+            return ReceiptError.ReceiptNotFound;
+        }
+
+        return _mapper.Map<ReceiptDto>(receipt);
     }
 }

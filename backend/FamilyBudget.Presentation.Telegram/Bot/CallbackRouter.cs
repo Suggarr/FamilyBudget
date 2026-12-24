@@ -2,14 +2,9 @@ using FamilyBudget.Core.Enums;
 using FamilyBudget.Presentation.Telegram.Handlers;
 using FamilyBudget.Presentation.Telegram.Keyboards;
 using FamilyBudget.Presentation.Telegram.Receipts;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Telegram.Bot;
-using Telegram.Bot.Types;
 using Telegram.Bot.Exceptions;
+using Telegram.Bot.Types;
 
 namespace FamilyBudget.Presentation.Telegram.Bot
 {
@@ -47,11 +42,11 @@ namespace FamilyBudget.Presentation.Telegram.Bot
             _reportSubscriptionHandler = reportSubscriptionHandler;
         }
 
-        public async Task RouteAsync(ITelegramBotClient bot, CallbackQuery query)
+        public async Task RouteAsync(ITelegramBotClient bot, CallbackQuery query, CancellationToken ct = default)
         {
             try
             {
-                await bot.AnswerCallbackQuery(query.Id);
+                await bot.AnswerCallbackQuery(query.Id, cancellationToken: ct);
             }
             catch (ApiRequestException ex) when (ex.ErrorCode == 400 && ex.Message.Contains("query is too old", StringComparison.OrdinalIgnoreCase))
             {
@@ -102,7 +97,7 @@ namespace FamilyBudget.Presentation.Telegram.Bot
             {
                 var pageText = data["receipts_page:".Length..];
                 if (int.TryParse(pageText, out var page) && page > 0)
-                    await _receiptHistoryHandler.ShowListAsync(bot, query, page);
+                    await _receiptHistoryHandler.ShowListAsync(bot, query, page, ct);
 
                 return;
             }
@@ -122,7 +117,8 @@ namespace FamilyBudget.Presentation.Telegram.Bot
                         receiptId,
                         itemPage,
                         origin,
-                        originPage);
+                        originPage,
+                        ct);
                 }
 
                 return;
@@ -142,7 +138,8 @@ namespace FamilyBudget.Presentation.Telegram.Bot
                         receiptId,
                         itemPage,
                         ReceiptNavigationOrigin.ReceiptList,
-                        listPage);
+                        listPage,
+                        ct);
                 }
 
                 return;
@@ -174,7 +171,7 @@ namespace FamilyBudget.Presentation.Telegram.Bot
                     break;
 
                 case "receipts":
-                    await _receiptHistoryHandler.ShowListAsync(bot, query);
+                    await _receiptHistoryHandler.ShowListAsync(bot, query, ct: ct);
                     break;
 
                 case "receipts_noop":
@@ -197,27 +194,27 @@ namespace FamilyBudget.Presentation.Telegram.Bot
                     break;
 
                 case "cat_food":
-                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Food);
+                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Food, ct: ct);
                     break;
 
                 case "cat_transport":
-                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Transport);
+                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Transport, ct: ct);
                     break;
 
                 case "cat_home":
-                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Home);
+                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Home, ct: ct);
                     break;
 
                 case "cat_fun":
-                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Entertainment);
+                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Entertainment, ct: ct);
                     break;
 
                 case "cat_health":
-                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Health);
+                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Health, ct: ct);
                     break;
 
                 case "cat_other":
-                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Other);
+                    await _expenseHandler.FinishAsync(bot, query, ExpenseCategory.Other, ct: ct);
                     break;
 
                 case "report":
@@ -303,14 +300,16 @@ namespace FamilyBudget.Presentation.Telegram.Bot
                     await bot.SendMessage(
                         query.Message!.Chat.Id,
                         "👨‍👩‍👧 Семья",
-                        replyMarkup: KeyboardFactory.FamilyMenu());
+                        replyMarkup: KeyboardFactory.FamilyMenu(),
+                        cancellationToken: ct);
                     break;
 
                 case "main_menu":
                     await bot.SendMessage(
                         query.Message!.Chat.Id,
                         "Главное меню",
-                        replyMarkup: KeyboardFactory.MainMenu());
+                        replyMarkup: KeyboardFactory.MainMenu(),
+                        cancellationToken: ct);
                     break;
             }
         }

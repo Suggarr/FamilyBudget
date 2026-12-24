@@ -1,4 +1,7 @@
+using System.Globalization;
 using FamilyBudget.Application.Interfaces;
+using FamilyBudget.Core.Enums;
+using FamilyBudget.Presentation.Telegram.Extensions;
 using FamilyBudget.Presentation.Telegram.Keyboards;
 using FamilyBudget.Presentation.Telegram.Receipts;
 using Telegram.Bot;
@@ -12,43 +15,58 @@ public sealed class ReceiptHistoryHandler
     private const int ItemPageSize = 8;
 
     private readonly IReceiptService _receiptService;
-    private readonly IUserService _userService;
 
-    public ReceiptHistoryHandler(
-        IReceiptService receiptService,
-        IUserService userService)
+    public ReceiptHistoryHandler(IReceiptService receiptService)
     {
         _receiptService = receiptService;
-        _userService = userService;
     }
 
     public async Task ShowListAsync(
         ITelegramBotClient bot,
         CallbackQuery query,
-        int page = 1)
+        int page = 1,
+        CancellationToken ct = default)
     {
         if (query.Message is null)
             return;
 
-        var familyId = await GetFamilyIdAsync(query.From.Id);
-        if (!familyId.HasValue)
+        var providerSubject = query.From.Id.ToString(CultureInfo.InvariantCulture);
+
+        var history = await _receiptService.GetPageByExternalLoginAsync(
+            ExternalLoginProvider.Telegram,
+            providerSubject,
+            page,
+            ReceiptPageSize,
+            ct);
+
+        if (history.IsSuccess &&
+            history.Value.TotalPages > 0 &&
+            page > history.Value.TotalPages)
+        {
+            history = await _receiptService.GetPageByExternalLoginAsync(
+                ExternalLoginProvider.Telegram,
+                providerSubject,
+                history.Value.TotalPages,
+                ReceiptPageSize,
+                ct);
+        }
+        if (history.IsFailure)
         {
             await bot.SendMessage(
                 query.Message.Chat.Id,
-                "Вы не зарегистрированы или не состоите в семье.");
+                history.Error.ToMessage(),
+                cancellationToken: ct);
             return;
         }
 
-        var history = await _receiptService.GetFamilyPageAsync(
-            familyId.Value,
-            page,
-            ReceiptPageSize);
+        var historyResult = history.Value;
 
         await bot.EditMessageText(
             query.Message.Chat.Id,
             query.Message.MessageId,
-            ReceiptHistoryMessageFormatter.FormatList(history),
-            replyMarkup: ReceiptHistoryKeyboard.CreateList(history));
+            ReceiptHistoryMessageFormatter.FormatList(historyResult),
+            replyMarkup: ReceiptHistoryKeyboard.CreateList(historyResult),
+            cancellationToken: ct);
     }
 
     public async Task ShowDetailsAsync(
@@ -57,36 +75,44 @@ public sealed class ReceiptHistoryHandler
         Guid receiptId,
         int itemPage,
         ReceiptNavigationOrigin origin,
-        int originPage)
+        int originPage,
+        CancellationToken ct = default)
     {
         if (query.Message is null)
             return;
 
-        var familyId = await GetFamilyIdAsync(query.From.Id);
-        if (!familyId.HasValue)
-        {
-            await bot.SendMessage(
-                query.Message.Chat.Id,
-                "Вы не зарегистрированы или не состоите в семье.");
-            return;
-        }
+        var result = await _receiptService.GetByIdByExternalLoginAsync(
+            ExternalLoginProvider.Telegram,
+            query.From.Id.ToString(CultureInfo.InvariantCulture),
+            receiptId,
+            ct);
 
-        var receipt = await _receiptService.GetByIdForFamilyAsync(receiptId, familyId.Value);
-        if (receipt is null)
+        if (result.IsFailure)
         {
+            if (result.Error != ReceiptError.ReceiptNotFound)
+            {
+                await bot.SendMessage(
+                    query.Message.Chat.Id,
+                    result.Error.ToMessage(),
+                    cancellationToken: ct);
+                return;
+            }
+
             await bot.EditMessageText(
                 query.Message.Chat.Id,
                 query.Message.MessageId,
-                "Чек не найден или недоступен.",
+                result.Error.ToMessage(),
                 replyMarkup: ReceiptHistoryKeyboard.CreateDetails(
                     receiptId,
                     1,
                     1,
                     origin,
-                    Math.Max(1, originPage)));
+                    Math.Max(1, originPage)),
+                cancellationToken: ct);
             return;
         }
 
+        var receipt = result.Value;
         var totalItemPages = ReceiptHistoryMessageFormatter.GetItemPageCount(receipt, ItemPageSize);
         var actualItemPage = Math.Clamp(itemPage, 1, totalItemPages);
 
@@ -99,12 +125,7 @@ public sealed class ReceiptHistoryHandler
                 actualItemPage,
                 totalItemPages,
                 origin,
-                Math.Max(1, originPage)));
-    }
-
-    private async Task<Guid?> GetFamilyIdAsync(long telegramId)
-    {
-        var user = await _userService.GetByTelegramIdAsync(telegramId);
-        return user?.FamilyId;
+                Math.Max(1, originPage)),
+            cancellationToken: ct);
     }
 }
