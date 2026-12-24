@@ -101,19 +101,96 @@ namespace FamilyBudget.Application.Services
                 pageSize,
                 pageIncomes.TotalCount);
         }
-        public async Task DeleteAsync(Guid id)
-        {
-            var income = await _incomeRepository.GetByIdAsync(id);
-            if (income is null)
-                return;
 
-            var user = await _userRepository.GetByIdAsync(income.UserId)
-                ?? throw new InvalidOperationException("User not found.");
+        public async Task<Result<IncomeDto, IncomeError>> GetByIdAsync(Guid accountId, Guid incomeId, CancellationToken ct = default)
+        {
+            var user =  await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return IncomeError.UserNotFound;
+            }
+
+            if (user.FamilyId is null)
+            {
+                return IncomeError.UserNotInFamily;
+            }
+
+            var income = await _incomeRepository.GetByIdForFamilyAsync(incomeId, user.FamilyId.Value, ct);
+
+            return income is null
+                ? IncomeError.IncomeNotFound
+                : Result.Success<IncomeDto, IncomeError>(_mapper.Map<IncomeDto>(income));
+        }
+
+        public async Task<UnitResult<IncomeError>> DeleteAsync(Guid accountId, Guid incomeId, CancellationToken ct = default)
+        {
+            var user = await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return IncomeError.UserNotFound;
+            }
+
+            if (user.FamilyId is null)
+            {
+                return IncomeError.UserNotInFamily;
+            }
+
+            var income = await _incomeRepository.GetByIdForFamilyAsync(incomeId, user.FamilyId.Value, ct);
+            if (income is null || income.UserId != user.Id)
+            {
+                return IncomeError.IncomeNotFound;
+            }
+
             var debitResult = user.Debit(income.Amount);
             if (debitResult.IsFailure)
-                throw new InvalidOperationException("Income cannot be deleted because the account no longer has enough funds.");
+            {
+                return IncomeError.NotEnoughFunds;
+            }
 
-            await _financeWriter.DeleteIncomeAsync(income, user);
+            var deleteResult = await _financeWriter.TryDeleteIncomeAsync(income, ct);
+
+            return deleteResult
+                ? UnitResult.Success<IncomeError>()
+                : IncomeError.IncomeConflict;
+        }
+
+        public async Task<UnitResult<IncomeError>> UpdateAsync(Guid accountId, Guid incomeId, IncomeRequest incomeRequest,
+            CancellationToken ct = default)
+        {
+            var user = await _userRepository.GetByIdAsync(accountId, ct);
+            if (user is null)
+            {
+                return IncomeError.UserNotFound;
+            }
+
+            if (user.FamilyId is null)
+            {
+                return IncomeError.UserNotInFamily;
+            }
+
+            var originalIncome = await _incomeRepository.GetByIdForFamilyAsync(incomeId, user.FamilyId.Value, ct);
+            if (originalIncome is null || originalIncome.UserId != user.Id)
+            {
+                return IncomeError.IncomeNotFound;
+            }
+
+            var updatedResult = originalIncome.Update(incomeRequest.Amount, incomeRequest.Source, incomeRequest.Date.UtcDateTime);
+            if (updatedResult.IsFailure)
+            {
+                return updatedResult.Error;
+            }
+            var updatedIncome = updatedResult.Value;
+
+            var difference = updatedIncome.Amount - originalIncome.Amount;
+            if (difference < 0 && user.Balance < -difference)
+            {
+                return IncomeError.NotEnoughFunds;
+            }
+
+            var saved = await _financeWriter.TryUpdateIncomeAsync(originalIncome, updatedIncome, ct);
+            return saved ?
+                UnitResult.Success<IncomeError>() :
+                UnitResult.Failure(IncomeError.IncomeConflict);
         }
     }
 }

@@ -26,8 +26,49 @@ public class FinanceWriter : IFinanceWriter
             income.Amount,
             ct);
 
-    public Task DeleteIncomeAsync(Income income, User updatedUser) =>
-        SaveDebitAsync(() => _context.Incomes.Remove(_mapper.Map<IncomeEntity>(income)), updatedUser.Id, income.Amount);
+    public async Task<bool> TryDeleteIncomeAsync(Income income, CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var deletedRows = await _context.Incomes
+                .Where(i => i.Id == income.Id &&
+                            i.UserId == income.UserId &&
+                            i.FamilyId == income.FamilyId &&
+                            i.Amount == income.Amount)
+                .ExecuteDeleteAsync(ct);
+
+
+            if (deletedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+
+            var updatedRows = await _context.Users
+                .Where(u => u.Id == income.UserId &&
+                            u.FamilyId == income.FamilyId &&
+                            u.Account.DisabledAtUtc == null &&
+                            u.Balance >= income.Amount)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.Balance,
+                        u => u.Balance - income.Amount), ct);
+
+            if (updatedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
 
     public Task<bool> TryAddExpenseAsync(Expense expense, CancellationToken ct = default) =>
         TrySaveDebitAsync(
@@ -131,7 +172,62 @@ public class FinanceWriter : IFinanceWriter
             throw;
         }
     }
-    
+
+    public async Task<bool> TryUpdateIncomeAsync(Income originalIncome, Income updatedIncome,
+        CancellationToken ct = default)
+    {
+        var difference = updatedIncome.Amount - originalIncome.Amount;
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var updatedRows = await _context.Incomes
+                .Where(i => i.Id == originalIncome.Id &&
+                            i.User.FamilyId ==  originalIncome.FamilyId &&
+                            i.User.Account.DisabledAtUtc == null &&
+                            i.UserId == originalIncome.UserId &&
+                            i.FamilyId == originalIncome.FamilyId &&
+                            i.Amount == originalIncome.Amount &&
+                            i.Source ==  originalIncome.Source &&
+                            i.Date == originalIncome.Date)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.Amount, updatedIncome.Amount)
+                    .SetProperty(e => e.Source, updatedIncome.Source)
+                    .SetProperty(e => e.Date, updatedIncome.Date), ct);
+
+            if (updatedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+
+            if (difference != 0)
+            {
+                var updatedBalances = await _context.Users
+                    .Where(u => u.Id == originalIncome.UserId &&
+                                u.FamilyId ==  originalIncome.FamilyId &&
+                                u.Account.DisabledAtUtc == null &&
+                                (difference > 0 || u.Balance >= -difference))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(u => u.Balance,
+                            u => u.Balance + difference), ct);
+
+                if (updatedBalances != 1)
+                {
+                    await transaction.RollbackAsync();
+                    return false;
+                }
+            }
+
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
     public Task AddSavingsContributionAsync(SavingsContribution contribution, User updatedUser) =>
         SaveDebitAsync(() => _context.SavingsContributions.Add(_mapper.Map<SavingsContributionEntity>(contribution)), updatedUser.Id, contribution.Amount);
 

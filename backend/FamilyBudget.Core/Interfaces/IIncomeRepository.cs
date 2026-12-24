@@ -13,7 +13,7 @@ namespace FamilyBudget.Core.Interfaces
 
         Task<(List<Income> Items, int TotalCount)> GetPageByFamilyIdAsync(
             Guid familyId, int page, int pageSize, CancellationToken ct = default);
-        Task<Guid> UpdateAsync(Guid id, decimal amount, string source, DateTime date);
-        Task<Guid> DeleteAsync(Guid id);
+
+        Task<Income?> GetByIdForFamilyAsync(Guid incomeId, Guid familyId, CancellationToken ct = default);
     }
 }

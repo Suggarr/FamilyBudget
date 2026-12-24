@@ -82,6 +82,16 @@ namespace FamilyBudget.Persistence.Repositories
 
             return (_mapper.Map<List<Income>>(incomes), totalCount);
         }
+
+        public async Task<Income?> GetByIdForFamilyAsync(Guid incomeId, Guid familyId, CancellationToken ct = default)
+        {
+            var income = await _context.Incomes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(i => i.FamilyId == familyId && i.Id == incomeId, ct);
+
+            return income is null ? null : _mapper.Map<Income>(income);
+        }
+
         public async Task<Guid> AddAsync(Income income)
         {
             var incomeEntity = _mapper.Map<IncomeEntity>(income);
@@ -90,30 +100,6 @@ namespace FamilyBudget.Persistence.Repositories
             await _context.SaveChangesAsync();
 
             return income.Id;
-        }
-
-        public async Task<Guid> UpdateAsync(Guid id, decimal amount, string source, DateTime date)
-        {
-            await _context.Incomes
-                .Where(i => i.Id == id)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(i => i.Amount, amount)
-                    .SetProperty(i => i.Source, source)
-                    .SetProperty(i => i.Date, date));
-
-            return id;
-        }
-
-        public async Task<Guid> DeleteAsync(Guid id)
-        {
-            var entity = await _context.Incomes.FindAsync(id);
-            if (entity != null)
-            {
-                _context.Incomes.Remove(entity);
-                await _context.SaveChangesAsync();
-            }
-
-            return id;
         }
     }
 }

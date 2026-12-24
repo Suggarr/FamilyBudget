@@ -7,5 +7,7 @@ public enum IncomeError
     InvalidAmount,
     InvalidSource,
     InvalidDate,
-    IncomeConflict
+    IncomeConflict,
+    IncomeNotFound,
+    NotEnoughFunds,
 }
