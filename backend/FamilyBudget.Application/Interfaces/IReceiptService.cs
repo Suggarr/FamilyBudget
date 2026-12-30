@@ -7,7 +7,6 @@ namespace FamilyBudget.Application.Interfaces;
 
 public interface IReceiptService
 {
-    Task<ReceiptDto> ParseAndSaveAsync(CreateReceiptDto dto, CancellationToken cancellationToken = default);
     Task<Result<ReceiptDto, ReceiptError>> GetByIdAsync(Guid accountId, Guid receiptId,
         CancellationToken ct = default);
     Task<Result<ReceiptDto, ReceiptError>> GetByIdByExternalLoginAsync(
@@ -27,6 +26,11 @@ public interface IReceiptService
         int page,
         int pageSize,
         CancellationToken ct = default);
-    Task<Result<Guid, ExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category);
     Task RejectAsync(Guid receiptId);
+    Task<Result<Guid, ReceiptError>> ConfirmAsync(Guid accountId,
+        Guid receiptId, ExpenseCategory expenseCategory,
+        CancellationToken ct = default);
+    Task<Result<Guid, ReceiptError>> ConfirmByExternalLoginAsync(
+        ExternalLoginProvider provider, string providerSubject, Guid receiptId,
+        ExpenseCategory expenseCategory, CancellationToken ct = default);
 }

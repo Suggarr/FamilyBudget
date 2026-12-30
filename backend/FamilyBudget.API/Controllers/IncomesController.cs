@@ -1,4 +1,5 @@
-﻿using FamilyBudget.Application.Dtos.Common;
+﻿using FamilyBudget.API.Authentication;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Incomes;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
@@ -23,13 +24,12 @@ public class IncomesController : ControllerBase
     public async Task<IActionResult> CreateIncome([FromBody] IncomeRequest incomeRequest,
         CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
-        var result = await _incomeService.AddAsync(accountIdResult, incomeRequest, ct);
+        var result = await _incomeService.AddAsync(accountId, incomeRequest, ct);
         if (result.IsFailure)
         {
             return result.Error switch
@@ -65,14 +65,13 @@ public class IncomesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetIncomes([FromQuery] PaginationRequest paginationRequest, CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
         var result = await _incomeService
-            .GetPageAsync(accountIdResult, paginationRequest.Page, paginationRequest.PageSize, ct);
+            .GetPageAsync(accountId, paginationRequest.Page, paginationRequest.PageSize, ct);
         if (result.IsFailure)
         {
             return result.Error switch
@@ -93,13 +92,12 @@ public class IncomesController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetIncome(Guid id, CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
-        var income = await _incomeService.GetByIdAsync(accountIdResult, id, ct);
+        var income = await _incomeService.GetByIdAsync(accountId, id, ct);
 
         if (income.IsFailure)
         {
@@ -125,13 +123,12 @@ public class IncomesController : ControllerBase
     public async Task<IActionResult> UpdateIncome(Guid id, [FromBody] IncomeRequest incomeRequest,
         CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
-        var result = await _incomeService.UpdateAsync(accountIdResult, id, incomeRequest, ct);
+        var result = await _incomeService.UpdateAsync(accountId, id, incomeRequest, ct);
         if (result.IsFailure)
         {
             return result.Error switch
@@ -170,13 +167,12 @@ public class IncomesController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteIncome(Guid id, CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
-        var result = await _incomeService.DeleteAsync(accountIdResult, id, ct);
+        var result = await _incomeService.DeleteAsync(accountId, id, ct);
         if (result.IsFailure)
         {
             return result.Error switch

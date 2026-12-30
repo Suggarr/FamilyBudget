@@ -17,13 +17,6 @@ public class ReceiptRepository : IReceiptRepository
         _mapper = mapper;
     }
 
-    public async Task<Guid> AddAsync(Receipt receipt)
-    {
-        await _context.Receipts.AddAsync(_mapper.Map<ReceiptEntity>(receipt));
-        await _context.SaveChangesAsync();
-        return receipt.Id;
-    }
-
     public async Task<Receipt?> GetByIdAsync(Guid id)
     {
         var entity = await _context.Receipts.Include(r => r.Items).AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);

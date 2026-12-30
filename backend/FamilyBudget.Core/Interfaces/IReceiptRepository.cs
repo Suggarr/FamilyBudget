@@ -4,7 +4,6 @@ namespace FamilyBudget.Core.Interfaces;
 
 public interface IReceiptRepository
 {
-    Task<Guid> AddAsync(Receipt receipt);
     Task<Receipt?> GetByIdAsync(Guid id);
     Task<List<Receipt>> GetByFamilyIdAsync(Guid familyId);
     Task<(List<Receipt> Items, int TotalCount)> GetPageByFamilyIdAsync(Guid familyId,

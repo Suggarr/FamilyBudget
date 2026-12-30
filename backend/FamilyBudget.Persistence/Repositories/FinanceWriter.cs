@@ -1,5 +1,6 @@
 using AutoMapper;
 using FamilyBudget.Core.Constants;
+using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Core.Models;
 using FamilyBudget.Persistence.Entities;
@@ -224,6 +225,57 @@ public class FinanceWriter : IFinanceWriter
         catch
         {
             await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    public async Task<bool> TryConfirmReceiptAsync(Guid receiptId, Expense expense, CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var updatedBalances = await _context.Users
+                .Where(u => u.Id == expense.UserId &&
+                            u.FamilyId == expense.FamilyId &&
+                            u.Account.DisabledAtUtc == null &&
+                            u.Balance >= expense.Amount)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.Balance,
+                        u => u.Balance - expense.Amount), ct);
+
+            if (updatedBalances != 1)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+
+            _context.Expenses.Add(_mapper.Map<ExpenseEntity>(expense));
+            await _context.SaveChangesAsync(ct);
+
+            var updatedRows = await _context.Receipts
+                .Where(r => r.Id == receiptId &&
+                            r.UserId == expense.UserId &&
+                            r.FamilyId == expense.FamilyId &&
+                            r.Status == ReceiptStatus.Parsed &&
+                            r.TotalAmount == expense.Amount)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, ReceiptStatus.Confirmed)
+                    .SetProperty(r => r.ExpenseId, expense.Id),
+                    ct);
+
+            if (updatedRows != 1)
+            {
+                await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+                return false;
+            }
+            await transaction.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            _context.ChangeTracker.Clear();
             throw;
         }
     }

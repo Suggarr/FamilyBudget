@@ -1,12 +1,8 @@
-using FamilyBudget.Application.Interfaces;
-using FamilyBudget.Presentation.Telegram.State;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using FamilyBudget.Application.Dtos.Incomes;
+using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Presentation.Telegram.Extensions;
+using FamilyBudget.Presentation.Telegram.Keyboards;
+using FamilyBudget.Presentation.Telegram.State;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 
@@ -97,7 +93,7 @@ namespace FamilyBudget.Presentation.Telegram.Handlers
             await bot.SendMessage(
                 message.Chat.Id,
                 newMessage,
-                replyMarkup: Keyboards.KeyboardFactory.MainMenu());
+                replyMarkup: KeyboardFactory.MainMenu());
         }
     }
 }

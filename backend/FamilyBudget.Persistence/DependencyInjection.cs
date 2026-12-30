@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IGoalRepository, GoalRepository>();
         services.AddScoped<ISavingsContributionRepository, SavingsContributionRepository>();
         services.AddScoped<ISavingsWithdrawalRepository, SavingsWithdrawalRepository>();
+        services.AddScoped<IReceiptJobRepository, ReceiptJobRepository>();
         services.AddScoped<IReceiptRepository, ReceiptRepository>();
         services.AddScoped<IReportSubscriptionRepository, ReportSubscriptionRepository>();
         services.AddScoped<IFinanceWriter, FinanceWriter>();

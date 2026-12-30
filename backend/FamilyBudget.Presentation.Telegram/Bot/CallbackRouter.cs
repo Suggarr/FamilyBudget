@@ -59,7 +59,7 @@ namespace FamilyBudget.Presentation.Telegram.Bot
 
             if (data.StartsWith("receipt_confirm:"))
             {
-                await _receiptHandler.ConfirmAsync(bot, query);
+                await _receiptHandler.ConfirmAsync(bot, query, ct);
                 return;
             }
 
