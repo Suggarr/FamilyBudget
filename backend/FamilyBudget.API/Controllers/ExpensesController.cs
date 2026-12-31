@@ -1,7 +1,7 @@
-﻿using FamilyBudget.Application.Dtos.Common;
+﻿using FamilyBudget.API.Authentication;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Expenses;
 using FamilyBudget.Application.Interfaces;
-using FamilyBudget.Application.Services;
 using FamilyBudget.Core.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,14 +36,13 @@ public class ExpensesController : ControllerBase
     public async Task<IActionResult> CreateExpense([FromBody] ExpenseRequest expenseRequest,
         CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
         var result = await _expenseService.AddAsync(
-            accountIdResult,
+            accountId,
             expenseRequest,
             ct: ct);
 
@@ -89,15 +88,14 @@ public class ExpensesController : ControllerBase
     public async Task<IActionResult> GetExpenses([FromQuery] PaginationRequest paginationRequest, 
         CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
         var result = await _expenseService
             .GetPageAsync(
-                accountIdResult,
+                accountId,
                 paginationRequest.Page,
                 paginationRequest.PageSize,
                 ct);
@@ -122,13 +120,12 @@ public class ExpensesController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetExpense(Guid id, CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
-        var expense = await _expenseService.GetByIdAsync(accountIdResult, id, ct);
+        var expense = await _expenseService.GetByIdAsync(accountId, id, ct);
 
         if (expense.IsFailure)
         {
@@ -150,13 +147,12 @@ public class ExpensesController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteExpense(Guid id, CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
         
-        var result = await _expenseService.DeleteAsync(accountIdResult, id, ct);
+        var result = await _expenseService.DeleteAsync(accountId, id, ct);
         if (result.IsFailure)
         {
             return result.Error switch
@@ -181,13 +177,12 @@ public class ExpensesController : ControllerBase
     public async Task<IActionResult> UpdateExpense(Guid id, [FromBody] ExpenseRequest expenseRequest,
         CancellationToken ct = default)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
-        var result = await _expenseService.UpdateAsync(accountIdResult, id, expenseRequest, ct);
+        var result = await _expenseService.UpdateAsync(accountId, id, expenseRequest, ct);
         if (result.IsFailure)
         {
             return result.Error switch

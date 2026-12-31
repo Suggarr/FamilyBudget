@@ -1,4 +1,5 @@
-﻿using FamilyBudget.Application.Dtos.Balances;
+﻿using FamilyBudget.API.Authentication;
+using FamilyBudget.Application.Dtos.Balances;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -20,13 +21,12 @@ public class UsersController : ControllerBase
     [HttpGet("me")]
     public async Task<IActionResult> GetCurrentUser(CancellationToken ct)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
         
-        var user = await _userService.GetByIdAsync(accountIdResult, ct);
+        var user = await _userService.GetByIdAsync(accountId, ct);
 
         return user is not null ? Ok(user) : NotFound();
     }
@@ -34,14 +34,13 @@ public class UsersController : ControllerBase
     [HttpPut("me/balance")]
     public async Task<IActionResult> SetBalance(SetNewBalanceDto setNewBalanceDto, CancellationToken ct)
     {
-        var accountId = User?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(accountId, out Guid accountIdResult))
+        if (!User.TryGetAccountId(out Guid accountId))
         {
             return Unauthorized();
         }
 
         var result = await _userService
-            .SetBalanceAsync(accountIdResult, setNewBalanceDto.NewBalance, ct);
+            .SetBalanceAsync(accountId, setNewBalanceDto.NewBalance, ct);
 
         if (result.IsFailure)
         {

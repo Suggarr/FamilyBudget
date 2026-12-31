@@ -30,7 +30,6 @@ namespace FamilyBudget.API.Authentication
                 .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
                 {
                     var jwt = jwtOptions.Value;
-                    options.MapInboundClaims = false;
 
                     options.TokenValidationParameters = new TokenValidationParameters
                     {

@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ISavingsService, SavingsService>();
+        services.AddScoped<IReceiptJobService, ReceiptJobService>();
         services.AddScoped<IReceiptService, ReceiptService>();
         services.AddScoped<IFamilyReportService, FamilyReportService>();
         services.AddScoped<IFamilyHistoryService, FamilyHistoryService>();

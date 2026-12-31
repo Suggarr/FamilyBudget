@@ -1,3 +1,4 @@
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Presentation.Telegram.Receipts;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -6,8 +7,18 @@ namespace FamilyBudget.Presentation.Telegram.Keyboards;
 
 public static class ReceiptHistoryKeyboard
 {
-    public static InlineKeyboardMarkup CreateList(ReceiptHistoryPageDto history)
+    public static InlineKeyboardMarkup CreateList(PagedResult<ReceiptDto> history)
     {
+        if (history.Items.Count == 0)
+        {
+            return new InlineKeyboardMarkup(new[]
+            {
+                new[]
+                {
+                    InlineKeyboardButton.WithCallbackData("⬅️ Главное меню", "main_menu")
+                }
+            });
+        }
         var rows = history.Items
             .Select(receipt => new[]
             {

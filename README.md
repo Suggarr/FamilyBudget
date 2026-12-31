@@ -262,7 +262,7 @@ API принимает JWT из cookie, а не из заголовка `Authori
 
 ### Справочник операций
 
-Все маршруты ниже требуют входа. Для доходов в API пока доступно только создание. Копилка, чеки и отчёты доступны в Telegram.
+Все маршруты ниже требуют входа. Копилка и отчёты доступны в Telegram.
 
 | Метод и путь | Действие |
 | --- | --- |
@@ -281,6 +281,19 @@ API принимает JWT из cookie, а не из заголовка `Authori
 | `GET /api/expenses/{id}` | Посмотреть расход своей семьи. |
 | `PUT /api/expenses/{id}` | Изменить собственный расход. Передайте все поля, как при создании. Баланс изменится на разницу сумм. |
 | `DELETE /api/expenses/{id}` | Удалить собственный расход и вернуть его сумму на счёт. |
+| `POST /api/receipts` | Отправить чек: `multipart/form-data`, поле `file`, JPG, PNG или WebP до 20 МБ. |
+| `GET /api/receipts/jobs/{jobId}` | Проверить своё задание. Для чужого или неизвестного ID вернётся `404`. |
+| `GET /api/receipts` | История чеков семьи с параметрами `page` и `pageSize`. |
+| `GET /api/receipts/{id}` | Посмотреть распознанный чек с позициями. |
+| `POST /api/receipts/{id}/confirm` | Подтвердить расход, передав идентификатор категории в поле `category`. |
+
+### Загрузка чека через API
+
+1. Отправьте файл с авторизационными cookie и CSRF-заголовком. После загрузки API вернёт `202 Accepted`, `jobId` и адрес проверки в заголовке `Location`. Пока идёт распознавание, можно работать с другими разделами.
+2. Запрашивайте адрес из `Location` раз в несколько секунд, пока статус — `Pending` (в очереди) или `Processing` (обрабатывается). Повторно отправлять фото не нужно. Если вместо `202` пришёл `429`, очередь заполнена: повторите загрузку позже.
+3. При `Failed` остановите опрос и посмотрите поле `error`. При `Completed` откройте чек по `receiptId`, проверьте позиции и подтвердите расход. Для подтверждения нужен **receiptId**, а не **jobId**.
+
+API и Telegram используют одну очередь на 10 ожидающих заданий и один обработчик. Запускайте один экземпляр приложения. Состояние хранится в PostgreSQL, изображения из API — временно в системном каталоге `FamilyBudget/receipts` внутри папки временных файлов. После обработки файл удаляется. При перезапуске незавершённые задания возобновляются; если файл уже удалён системой, его нужно отправить заново.
 
 <a id="architecture"></a>
 
@@ -291,11 +304,11 @@ API принимает JWT из cookie, а не из заголовка `Authori
 | Проект | Где искать нужный код |
 | --- | --- |
 | [FamilyBudget.API](backend/FamilyBudget.API) | Запуск приложения, HTTP-контроллеры, cookie, проверка JWT и фильтр CSRF. |
-| [FamilyBudget.Presentation.Telegram](backend/FamilyBudget.Presentation.Telegram) | Обработка сообщений, меню, очередь чеков и отправка отчётов по расписанию. |
+| [FamilyBudget.Presentation.Telegram](backend/FamilyBudget.Presentation.Telegram) | Обработка сообщений, меню, загрузка чеков из Telegram и отправка отчётов по расписанию. |
 | [FamilyBudget.Application](backend/FamilyBudget.Application) | Сценарии работы с бюджетом, сервисы, DTO и преобразование данных. |
 | [FamilyBudget.Core](backend/FamilyBudget.Core) | Доменные модели, правила, ошибки и интерфейсы репозиториев. |
 | [FamilyBudget.Persistence](backend/FamilyBudget.Persistence) | PostgreSQL, EF Core, миграции, репозитории и транзакции. |
-| [FamilyBudget.Infrastructure](backend/FamilyBudget.Infrastructure) | Клиент Ollama, распознавание чеков, хеширование паролей и выпуск токенов. |
+| [FamilyBudget.Infrastructure](backend/FamilyBudget.Infrastructure) | Клиент Ollama, очередь и фоновое распознавание чеков, хеширование паролей и выпуск токенов. |
 
 Например, и бот, и HTTP-контроллер передают доход в [IncomeService](backend/FamilyBudget.Application/Services/IncomeService.cs). Модель [Income](backend/FamilyBudget.Core/Models/Income.cs) проверяет данные, а [FinanceWriter](backend/FamilyBudget.Persistence/Repositories/FinanceWriter.cs) записывает доход и обновляет баланс в одной транзакции.
 

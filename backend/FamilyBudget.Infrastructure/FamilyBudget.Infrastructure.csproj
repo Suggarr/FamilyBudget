@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\FamilyBudget.Application\FamilyBudget.Application.csproj" />
     <ProjectReference Include="..\FamilyBudget.Core\FamilyBudget.Core.csproj" />
   </ItemGroup>
 

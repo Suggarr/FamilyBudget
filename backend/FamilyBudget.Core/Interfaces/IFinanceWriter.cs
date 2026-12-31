@@ -12,6 +12,7 @@ public interface IFinanceWriter
         CancellationToken ct = default);
     Task<bool> TryUpdateIncomeAsync(Income originalIncome, Income updatedIncome,
         CancellationToken ct = default);
+    Task<bool> TryConfirmReceiptAsync(Guid receiptId, Expense expense, CancellationToken ct = default);
     Task AddSavingsContributionAsync(SavingsContribution contribution, User updatedUser);
     Task AddSavingsWithdrawalAsync(SavingsWithdrawal withdrawal, User updatedUser);
 }

@@ -68,7 +68,7 @@ public class BotHandler
         }
 
         if (update.Type == UpdateType.CallbackQuery)
-            await _callbackRouter.RouteAsync(bot, update.CallbackQuery!);
+            await _callbackRouter.RouteAsync(bot, update.CallbackQuery!, ct);
 
     }
 

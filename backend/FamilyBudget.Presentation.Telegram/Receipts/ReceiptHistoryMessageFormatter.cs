@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Receipts;
 using FamilyBudget.Core.Enums;
 
@@ -9,7 +10,7 @@ public static class ReceiptHistoryMessageFormatter
 {
     private static readonly CultureInfo DisplayCulture = CultureInfo.GetCultureInfo("ru-RU");
 
-    public static string FormatList(ReceiptHistoryPageDto history)
+    public static string FormatList(PagedResult<ReceiptDto> history)
     {
         if (history.Items.Count == 0)
         {

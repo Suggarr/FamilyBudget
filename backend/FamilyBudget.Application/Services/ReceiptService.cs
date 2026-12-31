@@ -1,7 +1,7 @@
+using AutoMapper;
 using CSharpFunctionalExtensions;
-using FamilyBudget.Application.Dtos.Expenses;
+using FamilyBudget.Application.Dtos.Common;
 using FamilyBudget.Application.Dtos.Receipts;
-using FamilyBudget.Application.Exceptions;
 using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Core.Interfaces;
@@ -11,186 +11,96 @@ namespace FamilyBudget.Application.Services;
 
 public class ReceiptService : IReceiptService
 {
-    private readonly IReceiptParser _parser;
-    private readonly IReceiptRepository _repository;
-    private readonly IExpenseService _expenseService;
+    private readonly IReceiptRepository _receiptRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IFinanceWriter  _financeWriter;
+    private readonly IMapper _mapper;
 
-    public ReceiptService(IReceiptParser parser, IReceiptRepository repository, IExpenseService expenseService)
+    public ReceiptService(IReceiptRepository receiptRepository,
+        IUserRepository userRepository, IFinanceWriter financeWriter, IMapper mapper)
     {
-        _parser = parser;
-        _repository = repository;
-        _expenseService = expenseService;
+        _receiptRepository = receiptRepository;
+        _userRepository = userRepository;
+        _financeWriter = financeWriter;
+        _mapper = mapper;
     }
 
-    public async Task<ReceiptDto> ParseAndSaveAsync(CreateReceiptDto dto, CancellationToken cancellationToken = default)
+    public async Task<Result<ReceiptDto, ReceiptError>> GetByIdAsync(Guid accountId, Guid receiptId,
+        CancellationToken ct = default)
     {
-        var parsed = await _parser.ParseAsync(dto.ImageBytes, dto.MediaType, cancellationToken);
-        var items = new List<ReceiptItem>();
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
 
-        foreach (var parsedItem in parsed.Items)
-        {
-            if (Math.Abs(parsedItem.Quantity * parsedItem.UnitPrice - parsedItem.DiscountAmount - parsedItem.TotalAmount) > 0.1m)
-            {
-                throw new ReceiptAmountsValidationException(
-                    $"Не сошлась сумма позиции «{parsedItem.Name}».",
-                    parsed);
-            }
+        return await GetByIdForUserAsync(user, receiptId, ct);
+    }
 
-            var itemResult = ReceiptItem.Create(
-                Guid.NewGuid(),
-                parsedItem.Name,
-                parsedItem.Quantity,
-                parsedItem.UnitPrice,
-                parsedItem.DiscountAmount,
-                parsedItem.TotalAmount);
+    public async Task<Result<ReceiptDto, ReceiptError>> GetByIdByExternalLoginAsync(
+        ExternalLoginProvider provider,
+        string providerSubject,
+        Guid receiptId,
+        CancellationToken ct = default)
+    {
+        var user = await _userRepository
+            .GetByExternalLoginAsync(provider, providerSubject, ct);
 
-            if (itemResult.IsFailure)
-                throw new InvalidOperationException(itemResult.Error);
-
-            items.Add(itemResult.Value);
-        }
-
-        var itemsTotal = items.Sum(item => item.TotalAmount);
-        if (Math.Abs(itemsTotal - parsed.TotalAmount) > 0.1m &&
-            Math.Abs(itemsTotal - parsed.Subtotal) > 0.1m)
-        {
-            throw new ReceiptAmountsValidationException(
-                "Сумма распознанных позиций не совпала с итогами чека.",
-                parsed);
-        }
-
-        var receiptResult = Receipt.Create(
-            Guid.NewGuid(),
-            dto.FamilyId,
-            dto.UserId,
-            parsed.MerchantName,
-            parsed.PurchasedAt,
-            parsed.Subtotal,
-            parsed.DiscountAmount,
-            parsed.TaxAmount,
-            parsed.TotalAmount,
-            parsed.Currency,
-            dto.SourceFileId,
-            parsed.RawResponse,
-            items);
-
-        if (receiptResult.IsFailure)
-            throw new InvalidOperationException(receiptResult.Error);
-
-        await _repository.AddAsync(receiptResult.Value);
-        return ToDto(receiptResult.Value);
+        return await GetByIdForUserAsync(user, receiptId, ct);
     }
 
     public async Task<List<ReceiptDto>> GetByFamilyAsync(Guid familyId)
     {
-        var receipts = await _repository.GetByFamilyIdAsync(familyId);
-        return receipts.Select(ToDto).ToList();
+        var receipts = await _receiptRepository.GetByFamilyIdAsync(familyId);
+        return _mapper.Map<List<ReceiptDto>>(receipts);
     }
 
-    public async Task<ReceiptHistoryPageDto> GetFamilyPageAsync(
-        Guid familyId,
+    public async Task<Result<PagedResult<ReceiptDto>, ReceiptError>> GetPageAsync(
+        Guid accountId,
         int page,
-        int pageSize = 5)
+        int pageSize,
+        CancellationToken ct = default)
     {
-        if (familyId == Guid.Empty)
-            throw new ArgumentException("Family ID cannot be empty.", nameof(familyId));
-        if (page <= 0)
-            throw new ArgumentOutOfRangeException(nameof(page), "Page number must be greater than zero.");
-        if (pageSize is < 1 or > 20)
-            throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 20.");
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
 
-        var receipts = await _repository.GetByFamilyIdAsync(familyId);
-        var totalCount = receipts.Count;
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
-        var actualPage = Math.Min(page, totalPages);
-        var items = receipts
-            .Skip((actualPage - 1) * pageSize)
-            .Take(pageSize)
-            .Select(ToDto)
-            .ToList();
-
-        return new ReceiptHistoryPageDto(items, actualPage, pageSize, totalCount, totalPages);
+        return await GetPageForUserAsync(user, page, pageSize, ct);
     }
 
-    public async Task<ReceiptDto?> GetByIdForFamilyAsync(Guid receiptId, Guid familyId)
+    public async Task<Result<PagedResult<ReceiptDto>, ReceiptError>> GetPageByExternalLoginAsync(
+        ExternalLoginProvider provider,
+        string providerSubject,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
     {
-        if (receiptId == Guid.Empty || familyId == Guid.Empty)
-            return null;
+        var user = await _userRepository
+            .GetByExternalLoginAsync(provider, providerSubject, ct);
 
-        var receipt = await _repository.GetByIdAsync(receiptId);
-        return receipt is not null && receipt.FamilyId == familyId
-            ? ToDto(receipt)
-            : null;
-    }
-
-    public async Task<Result<Guid, ExpenseError>> ConfirmAndCreateExpenseAsync(Guid receiptId, ExpenseCategory category)
-    {
-        var receipt = await _repository.GetByIdAsync(receiptId)
-            ?? throw new InvalidOperationException("Receipt not found.");
-
-        if (receipt.Status != ReceiptStatus.Parsed)
-            throw new InvalidOperationException("Only parsed receipts can be confirmed.");
-
-        var request = new ExpenseRequest
-        {
-            Category = category,
-            Amount = receipt.TotalAmount,
-            Description = BuildExpenseDescription(receipt),
-            Date = receipt.PurchasedAt,
-        };
-        
-        var expenseIdResult = await _expenseService.AddAsync(
-            receipt.UserId,
-            request,
-            expectedFamilyId: receipt.FamilyId);
-
-        if (expenseIdResult.IsFailure)
-        {
-            return expenseIdResult.Error;
-        }
-        
-        var expenseId = expenseIdResult.Value;
-        
-        var result = receipt.Confirm(expenseId);
-        if (result.IsFailure)
-            throw new InvalidOperationException(result.Error);
-
-        await _repository.UpdateAsync(receipt);
-        return expenseId;
+        return await GetPageForUserAsync(user, page, pageSize, ct);
     }
 
     public async Task RejectAsync(Guid receiptId)
     {
-        var receipt = await _repository.GetByIdAsync(receiptId)
+        var receipt = await _receiptRepository.GetByIdAsync(receiptId)
             ?? throw new InvalidOperationException("Receipt not found.");
         var result = receipt.Reject();
         if (result.IsFailure)
             throw new InvalidOperationException(result.Error);
 
-        await _repository.UpdateAsync(receipt);
+        await _receiptRepository.UpdateAsync(receipt);
     }
 
-    private static ReceiptDto ToDto(Receipt receipt) => new(
-        receipt.Id,
-        receipt.FamilyId,
-        receipt.UserId,
-        receipt.MerchantName,
-        receipt.PurchasedAt,
-        receipt.Subtotal,
-        receipt.DiscountAmount,
-        receipt.TaxAmount,
-        receipt.TotalAmount,
-        receipt.Currency,
-        receipt.SourceFileId,
-        receipt.Status,
-        receipt.ExpenseId,
-        receipt.Items.Select(item => new ReceiptItemDto(
-            item.Id,
-            item.Name,
-            item.Quantity,
-            item.UnitPrice,
-            item.DiscountAmount,
-            item.TotalAmount)).ToList());
+    public async Task<Result<Guid, ReceiptError>> ConfirmAsync(Guid accountId,
+        Guid receiptId, ExpenseCategory expenseCategory,
+        CancellationToken ct = default)
+    {
+        var user = await _userRepository.GetByIdAsync(accountId, ct);
+        return await ConfirmForUserAsync(user, receiptId, expenseCategory, ct);
+    }
+
+    public async Task<Result<Guid, ReceiptError>> ConfirmByExternalLoginAsync(
+        ExternalLoginProvider provider, string providerSubject, Guid receiptId,
+        ExpenseCategory expenseCategory, CancellationToken ct = default)
+    {
+        var user = await _userRepository.GetByExternalLoginAsync(provider, providerSubject, ct);
+        return await ConfirmForUserAsync(user, receiptId, expenseCategory, ct);
+    }
 
     private static string BuildExpenseDescription(Receipt receipt)
     {
@@ -204,5 +114,113 @@ public class ReceiptService : IReceiptService
         return description.Length <= Expense.MAX_DESCRIPTION_LENGTH
             ? description
             : description[..Expense.MAX_DESCRIPTION_LENGTH];
+    }
+
+    private async Task<Result<PagedResult<ReceiptDto>, ReceiptError>> GetPageForUserAsync(
+        User? user,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        if (user is null)
+        {
+            return ReceiptError.UserNotFound;
+        }
+
+        if (user.FamilyId is null)
+        {
+            return ReceiptError.UserNotInFamily;
+        }
+
+        var pageReceipts = await _receiptRepository.GetPageByFamilyIdAsync(user.FamilyId.Value, page, pageSize, ct);
+
+        var receiptsDto = _mapper.Map<List<ReceiptDto>>(pageReceipts.Items);
+
+        return new PagedResult<ReceiptDto>(
+            receiptsDto,
+            page,
+            pageSize,
+            pageReceipts.TotalCount);
+    }
+
+    private async Task<Result<ReceiptDto, ReceiptError>> GetByIdForUserAsync(User? user, Guid receiptId,
+        CancellationToken ct = default)
+    {
+        if (user is null)
+        {
+            return ReceiptError.UserNotFound;
+        }
+
+        if (user.FamilyId is null)
+        {
+            return ReceiptError.UserNotInFamily;
+        }
+
+        var receipt = await _receiptRepository.GetByIdForFamilyAsync(receiptId, user.FamilyId.Value, ct);
+        if (receipt is null)
+        {
+            return ReceiptError.ReceiptNotFound;
+        }
+
+        return _mapper.Map<ReceiptDto>(receipt);
+    }
+
+    private async Task<Result<Guid, ReceiptError>> ConfirmForUserAsync(User? user, Guid receiptId,
+        ExpenseCategory expenseCategory, CancellationToken ct = default)
+    {
+        if (user is null)
+        {
+            return ReceiptError.UserNotFound;
+        }
+
+        if (user.FamilyId is null)
+        {
+            return ReceiptError.UserNotInFamily;
+        }
+
+        var receipt = await _receiptRepository
+            .GetByIdForFamilyAsync(receiptId, user.FamilyId.Value, ct);
+
+        if (receipt is null || receipt.UserId != user.Id)
+        {
+            return ReceiptError.ReceiptNotFound;
+        }
+
+        var expenseResult = Expense.Create(
+            Guid.NewGuid(),
+            user.FamilyId.Value,
+            user.Id,
+            expenseCategory,
+            receipt.TotalAmount,
+            BuildExpenseDescription(receipt),
+            receipt.PurchasedAt);
+
+        if (expenseResult.IsFailure)
+        {
+            return expenseResult.Error switch
+            {
+                ExpenseError.InvalidCategory =>
+                    ReceiptError.InvalidCategory,
+
+                _ => ReceiptError.InvalidExpense
+            };
+        }
+
+        var expense = expenseResult.Value;
+
+        var confirm = receipt.Confirm(expense.Id);
+        if (confirm.IsFailure)
+        {
+            return ReceiptError.ReceiptConflict;
+        }
+
+        var debit = user.Debit(expense.Amount);
+        if (debit.IsFailure)
+        {
+            return ReceiptError.NotEnoughFunds;
+        }
+
+        var result = await _financeWriter.TryConfirmReceiptAsync(receiptId, expense, ct);
+        return result ?  expense.Id : ReceiptError.ReceiptConflict;
     }
 }

@@ -1,11 +1,13 @@
+using FamilyBudget.API.Authentication;
+using FamilyBudget.API.Filters;
+using FamilyBudget.API.Hubs;
+using FamilyBudget.API.Notifications;
 using FamilyBudget.Application;
+using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Infrastructure;
 using FamilyBudget.Persistence;
 using FamilyBudget.Presentation.Telegram;
-using FamilyBudget.API.Authentication;
-using FamilyBudget.API.Filters;
 using Microsoft.AspNetCore.CookiePolicy;
-
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,8 +29,11 @@ services.AddControllers(options =>
 {
     options.Filters.AddService<CsrfFilter>();
 });
+services.AddSignalR();
 services.AddEndpointsApiExplorer();
 services.AddSwaggerGen();
+
+services.AddSingleton<IReceiptNotifier, ReceiptNotifier>();
 
 var app = builder.Build();
 
@@ -53,5 +58,6 @@ app.UseCookiePolicy(new CookiePolicyOptions
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<ReceiptHub>("/hubs/receipts");
 
 app.Run();

@@ -1,5 +1,7 @@
-using FamilyBudget.Application.Dtos.Receipts;
+using System.Globalization;
+using CSharpFunctionalExtensions;
 using FamilyBudget.Application.Interfaces;
+using FamilyBudget.Application.Validation;
 using FamilyBudget.Core.Enums;
 using FamilyBudget.Presentation.Telegram.Extensions;
 using FamilyBudget.Presentation.Telegram.Keyboards;
@@ -13,25 +15,23 @@ namespace FamilyBudget.Presentation.Telegram.Handlers;
 
 public class ReceiptHandler
 {
-    private const int MaxReceiptImageBytes = 20 * 1024 * 1024;
-
     private readonly IReceiptService _receiptService;
     private readonly IUserService _userService;
     private readonly UserStateService _state;
-    private readonly ReceiptProcessingQueue _queue;
+    private readonly IReceiptJobService _jobs;
     private readonly ILogger<ReceiptHandler> _logger;
 
     public ReceiptHandler(
         IReceiptService receiptService,
         IUserService userService,
         UserStateService state,
-        ReceiptProcessingQueue queue,
+        IReceiptJobService jobs,
         ILogger<ReceiptHandler> logger)
     {
         _receiptService = receiptService;
         _userService = userService;
         _state = state;
-        _queue = queue;
+        _jobs = jobs;
         _logger = logger;
     }
 
@@ -50,7 +50,7 @@ public class ReceiptHandler
         CancellationToken cancellationToken)
     {
         var photo = message.Photo![^1];
-        await HandleImageAsync(bot, message, photo.FileId, cancellationToken);
+        await HandleImageAsync(bot, message, photo, cancellationToken);
     }
 
     public async Task HandleDocumentAsync(
@@ -59,13 +59,13 @@ public class ReceiptHandler
         CancellationToken cancellationToken)
     {
         var document = message.Document!;
-        await HandleImageAsync(bot, message, document.FileId, cancellationToken);
+        await HandleImageAsync(bot, message, document, cancellationToken);
     }
 
     private async Task HandleImageAsync(
         ITelegramBotClient bot,
         Message message,
-        string fileId,
+        FileBase file,
         CancellationToken cancellationToken)
     {
         var telegramUserId = message.From?.Id;
@@ -92,130 +92,82 @@ public class ReceiptHandler
             return;
         }
 
-        try
+        if (ReceiptImageValidator.ValidateSize(file.FileSize) is { } error)
         {
             await bot.SendMessage(
                 message.Chat.Id,
-                "📥 Загружаю изображение чека…",
+                error.ToMessage(),
                 cancellationToken: cancellationToken);
+            return;
+        }
 
-            var file = await bot.GetFile(fileId, cancellationToken);
-            if (string.IsNullOrWhiteSpace(file.FilePath))
-                throw new InvalidOperationException("Telegram did not return the receipt file path.");
-
-            await using var image = new MemoryStream();
-            await bot.DownloadFile(file.FilePath, image, cancellationToken);
-
-            if (image.Length == 0)
-                throw new InvalidOperationException("Telegram returned an empty receipt image.");
-
-            if (image.Length > MaxReceiptImageBytes)
-            {
-                await bot.SendMessage(
-                    message.Chat.Id,
-                    "Файл слишком большой. Максимальный размер изображения чека — 20 МБ.",
-                    cancellationToken: cancellationToken);
-                return;
-            }
-
-            var imageBytes = image.ToArray();
-            var mediaType = DetectImageMediaType(imageBytes);
-            if (mediaType is null)
-            {
-                await bot.SendMessage(
-                    message.Chat.Id,
-                    "Этот файл не является поддерживаемым изображением. Отправьте чек в формате JPG, PNG или WebP.",
-                    cancellationToken: cancellationToken);
-                return;
-            }
-
-            var job = new ReceiptProcessingJob(
-                message.Chat.Id,
-                new CreateReceiptDto(
-                    user.FamilyId.Value,
-                    user.Id,
-                    fileId,
-                    imageBytes,
-                    mediaType));
-
-            if (!_queue.TryEnqueue(job))
-            {
-                await bot.SendMessage(
-                    message.Chat.Id,
-                    "Очередь распознавания заполнена. Попробуйте отправить чек немного позже.",
-                    cancellationToken: cancellationToken);
-                return;
-            }
-
-            _state.Clear(telegramUserId.Value);
+        if (!await _jobs.EnqueueTelegramAsync(user.Id, user.FamilyId.Value, message.Chat.Id,
+                file.FileId, file.FileSize, cancellationToken))
+        {
             await bot.SendMessage(
                 message.Chat.Id,
-                "✅ Изображение принято. Чек распознаётся в фоне — пока можно пользоваться другими командами бота.",
+                "Очередь распознавания заполнена. Попробуйте отправить чек немного позже.",
                 cancellationToken: cancellationToken);
+            return;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Telegram polling остановлен вместе с приложением.
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to enqueue receipt for Telegram user {TelegramUserId}", telegramUserId);
-            await bot.SendMessage(
-                message.Chat.Id,
-                "Не удалось принять фотографию чека. Попробуйте отправить её ещё раз.",
-                cancellationToken: cancellationToken);
-        }
+
+        _state.Clear(telegramUserId.Value);
+        await bot.SendMessage(
+            message.Chat.Id,
+            "✅ Чек в очереди на распознавание. Пока можно пользоваться другими командами бота.",
+            cancellationToken: cancellationToken);
     }
 
-    private static string? DetectImageMediaType(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
-            return "image/jpeg";
-
-        if (bytes.Length >= 8 &&
-            bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 &&
-            bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A)
-            return "image/png";
-
-        if (bytes.Length >= 12 &&
-            bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F' &&
-            bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
-            return "image/webp";
-
-        return null;
-    }
-
-    public async Task ConfirmAsync(ITelegramBotClient bot, CallbackQuery query)
+    public async Task ConfirmAsync(ITelegramBotClient bot, CallbackQuery query, CancellationToken ct = default)
     {
         var parts = query.Data!.Split(':');
         if (parts.Length != 3 || !Guid.TryParse(parts[1], out var receiptId) ||
             !int.TryParse(parts[2], out var categoryValue) ||
             !Enum.IsDefined(typeof(ExpenseCategory), categoryValue))
         {
-            await bot.SendMessage(query.Message!.Chat.Id, "Некорректные данные чека.");
+            await bot.SendMessage(query.Message!.Chat.Id, "Некорректные данные чека.", cancellationToken: ct);
             return;
         }
 
+        var providerSubject = query.From.Id.ToString(CultureInfo.InvariantCulture);
+        Result<Guid, ReceiptError> result;
+
         try
         {
-            var result = await _receiptService.ConfirmAndCreateExpenseAsync(receiptId, (ExpenseCategory)categoryValue);
-            if (result.IsFailure)
-            {
-                await bot.SendMessage(
-                    query.Message!.Chat.Id,
-                    result.Error.ToMessage());
-                return;
-            }
-            await bot.SendMessage(
-                query.Message!.Chat.Id,
-                "✅ Чек подтверждён, расход добавлен.",
-                replyMarkup: KeyboardFactory.MainMenu());
+            result = await _receiptService.ConfirmByExternalLoginAsync(
+                ExternalLoginProvider.Telegram,
+                providerSubject,
+                receiptId,
+                (ExpenseCategory)categoryValue,
+                ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Receipt {ReceiptId} confirmation failed", receiptId);
-            await bot.SendMessage(query.Message!.Chat.Id, "Не удалось подтвердить чек.");
+            await bot.SendMessage(
+                query.Message!.Chat.Id,
+                "Не удалось подтвердить чек.",
+                cancellationToken: ct);
+            return;
         }
+
+        if (result.IsFailure)
+        {
+            await bot.SendMessage(
+                query.Message!.Chat.Id,
+                result.Error.ToMessage(),
+                cancellationToken: ct);
+            return;
+        }
+        await bot.SendMessage(
+            query.Message!.Chat.Id,
+            "✅ Чек подтверждён, расход добавлен.",
+            replyMarkup: KeyboardFactory.MainMenu(),
+            cancellationToken: ct);
     }
 
     public async Task RejectAsync(ITelegramBotClient bot, CallbackQuery query)

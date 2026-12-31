@@ -1,3 +1,7 @@
+using System.Threading.Channels;
+using FamilyBudget.Application.Interfaces;
+using FamilyBudget.Core.Models;
+using FamilyBudget.Infrastructure.Receipts;
 using FamilyBudget.Core.Interfaces;
 using FamilyBudget.Infrastructure.AI;
 using FamilyBudget.Infrastructure.Authentication;
@@ -33,6 +37,14 @@ public static class DependencyInjection
             return new OllamaApiClient(client, model, null);
         });
 
+        var jobs = Channel.CreateBounded<Guid>(new BoundedChannelOptions(ReceiptJob.QueueCapacity)
+        {
+            SingleReader = true
+        });
+        services.AddSingleton(jobs.Writer);
+        services.AddSingleton(jobs.Reader);
+        services.AddSingleton<IReceiptImageStore, ReceiptImageStore>();
+        services.AddHostedService<ReceiptProcessingWorker>();
         services.AddScoped<IReceiptParser, OllamaReceiptParser>();
         services.AddScoped<IPasswordHasher, IdentityPasswordHasher>();
         services.AddScoped<ITokenProvider, TokenProvider>();

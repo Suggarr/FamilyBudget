@@ -1,3 +1,4 @@
+using FamilyBudget.Application.Interfaces;
 using FamilyBudget.Presentation.Telegram.Bot;
 using FamilyBudget.Presentation.Telegram.Handlers;
 using FamilyBudget.Presentation.Telegram.Receipts;
@@ -48,8 +49,7 @@ public static class DependencyInjection
         services.AddScoped<ReceiptHistoryHandler>();
         services.AddScoped<ReportSubscriptionHandler>();
 
-        services.AddSingleton<ReceiptProcessingQueue>();
-        services.AddHostedService<ReceiptProcessingWorker>();
+        services.AddSingleton<ITelegramReceiptGateway, TelegramReceiptGateway>();
         services.AddHostedService<ReportSubscriptionWorker>();
         services.AddHostedService<TelegramPollingService>();
 

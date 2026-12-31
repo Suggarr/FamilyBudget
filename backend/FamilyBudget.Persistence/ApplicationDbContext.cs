@@ -1,3 +1,4 @@
+using FamilyBudget.Core.Models;
 using FamilyBudget.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,7 @@ namespace FamilyBudget.Persistence
         public DbSet<FamilyInviteEntity> FamilyInvites { get; set; }
         public DbSet<SavingsContributionEntity> SavingsContributions { get; set; }
         public DbSet<SavingsWithdrawalEntity> SavingsWithdrawals { get; set; }
+        public DbSet<ReceiptJob> ReceiptJobs { get; set; }
         public DbSet<ReceiptEntity> Receipts { get; set; }
         public DbSet<ReceiptItemEntity> ReceiptItems { get; set; }
         public DbSet<ReportSubscriptionEntity> ReportSubscriptions { get; set; }
